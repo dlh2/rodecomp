@@ -1,10 +1,18 @@
 #include "Client/Application/Launcher.h"
+#include "Client/Application/KoeRODiagnostics.h"
+#ifdef KOERO_LEGACY
+#include "Contents/Actors/ActorEnums.h"
+#include "Contents/Jobs/JobId.h"
+#include "Network/Packets/LoginPacketTypes.h"
+#endif
 #include "Utility/Cipher/EncryptedName.h"
 #include "Utility/Cipher/XorBytes.h"
 #include "Utility/Text/FormatString.h"
 #include "Contents/Configuration/ServiceConfiguration.h"
 #include "Contents/Configuration/ServiceEnums.h"
+#ifndef KOERO_LEGACY
 #include "Client/Stove/StoveMgr.h"
+#endif
 #include "Contents/AdventureGuide/AdventureGuideMgr.h"
 #include "Contents/Async/AsyncWorkMgr.h"
 #include "Contents/CashEmotion/CashEmotionMgr.h"
@@ -90,14 +98,17 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <cwchar>
 #include <float.h>
 #include <imm.h>
 #include <array>
 #include <io.h>
+#include <memory>
 #include <new>
 #include <objbase.h>
 #include <regex>
 #include <string>
+#include <string_view>
 #include <windows.h>
 #include <shellapi.h>
 #include <sys/stat.h>
@@ -868,11 +879,13 @@ void ShutdownManagers() {
   CReassemblyPacketMgr::DestroyInstance();
   CThemidaMgr::Destroy();
 
+#ifndef KOERO_LEGACY
   if (g_launchPassCommandLine && g_stoveMgr != nullptr) {
     delete g_stoveMgr;
     g_stoveMgr = nullptr;
   }
 
+#endif
   DestroyManager(Singleton<CSelectPackageItemMgr>::s_instance);
 
   CConfigMgr::Destroy();
@@ -895,7 +908,11 @@ std::pair<bool, std::string> InitializeManagers() {
     EncryptedName<sizeof(nameSource), 0xAFA5617F178B6185ULL>& name = OBFUSCATE_DECRYPT_NAME(0xAFA5617F178B6185ULL, nameSource);
     return std::pair<bool, std::string>(false, std::string(name.Text()));
   }
+#ifdef KOERO_LEGACY
+  LogKoeROPhase("manager-ready-CConfigMgr-Create");
+#endif
 
+#ifndef KOERO_LEGACY
   if (std::strstr(g_commandLine, "/stove_sandbox") || std::strstr(g_commandLine, "/stove_live")) {
     g_launchPassCommandLine = true;
     g_stoveMgr = new (std::nothrow) CStoveMgr;
@@ -906,17 +923,24 @@ std::pair<bool, std::string> InitializeManagers() {
     }
   }
 
+#endif
   if (!CThemidaMgr::Create()) {
     const std::array<char, 30> nameSource = OBFUSCATE_SOURCE_ARRAY_CHAR("CThemidaMgr::CreateInstance()", 0x17FFC98B398FAF61ULL);
     EncryptedName<sizeof(nameSource), 0x17FFC98B398FAF61ULL>& name = OBFUSCATE_DECRYPT_NAME(0x17FFC98B398FAF61ULL, nameSource);
     return std::pair<bool, std::string>(false, std::string(name.Text()));
   }
+#ifdef KOERO_LEGACY
+  LogKoeROPhase("manager-ready-CThemidaMgr-Create");
+#endif
 
   if (!CReassemblyPacketMgr::CreateInstance()) {
     const std::array<char, 39> nameSource = OBFUSCATE_SOURCE_ARRAY_CHAR("CReassemblyPacketMgr::CreateInstance()", 0x33832D4D3FDFBDBFULL);
     EncryptedName<sizeof(nameSource), 0x33832D4D3FDFBDBFULL>& name = OBFUSCATE_DECRYPT_NAME(0x33832D4D3FDFBDBFULL, nameSource);
     return std::pair<bool, std::string>(false, std::string(name.Text()));
   }
+#ifdef KOERO_LEGACY
+  LogKoeROPhase("manager-ready-CReassemblyPacketMgr-CreateInstance");
+#endif
 
   Singleton<CEZ2STREffectMgr>::GetInstance()->Load();
   if (!CreateEffectMgr()) {
@@ -924,31 +948,47 @@ std::pair<bool, std::string> InitializeManagers() {
     EncryptedName<sizeof(nameSource), 0x7D750DADBDE9C3F1ULL>& name = OBFUSCATE_DECRYPT_NAME(0x7D750DADBDE9C3F1ULL, nameSource);
     return std::pair<bool, std::string>(false, std::string(name.Text()));
   }
+#ifdef KOERO_LEGACY
+  LogKoeROPhase("manager-ready-CreateEffectMgr");
+#endif
 
   if (!CreateEffectMemoryMgr()) {
     const std::array<char, 35> nameSource = OBFUSCATE_SOURCE_ARRAY_CHAR("CEffectMemoryMgr::CreateInstance()", 0xE50B2935073DD3E9ULL);
     EncryptedName<sizeof(nameSource), 0xE50B2935073DD3E9ULL>& name = OBFUSCATE_DECRYPT_NAME(0xE50B2935073DD3E9ULL, nameSource);
     return std::pair<bool, std::string>(false, std::string(name.Text()));
   }
+#ifdef KOERO_LEGACY
+  LogKoeROPhase("manager-ready-CreateEffectMemoryMgr");
+#endif
 
   if (!CreateEntryQueueMgr()) {
     const std::array<char, 33> nameSource = OBFUSCATE_SOURCE_ARRAY_CHAR("CEntryQueueMgr::CreateInstance()", 0x3F5315DFE32B4FAFULL);
     EncryptedName<sizeof(nameSource), 0x3F5315DFE32B4FAFULL>& name = OBFUSCATE_DECRYPT_NAME(0x3F5315DFE32B4FAFULL, nameSource);
     return std::pair<bool, std::string>(false, std::string(name.Text()));
   }
+#ifdef KOERO_LEGACY
+  LogKoeROPhase("manager-ready-CreateEntryQueueMgr");
+#endif
 
   if (!CTimeScheduler::Create()) {
     const std::array<char, 33> nameSource = OBFUSCATE_SOURCE_ARRAY_CHAR("CTimeScheduler::CreateInstance()", 0x31956551B311FD95ULL);
     EncryptedName<sizeof(nameSource), 0x31956551B311FD95ULL>& name = OBFUSCATE_DECRYPT_NAME(0x31956551B311FD95ULL, nameSource);
     return std::pair<bool, std::string>(false, std::string(name.Text()));
   }
+#ifdef KOERO_LEGACY
+  LogKoeROPhase("manager-ready-CTimeScheduler-Create");
+#endif
 
   if (!EquipmentResourceMgr::Create()) {
     const std::array<char, 33> nameSource = OBFUSCATE_SOURCE_ARRAY_CHAR("CUIResourceMgr::CreateInstance()", 0x393D916561BDC391ULL);
     EncryptedName<sizeof(nameSource), 0x393D916561BDC391ULL>& name = OBFUSCATE_DECRYPT_NAME(0x393D916561BDC391ULL, nameSource);
     return std::pair<bool, std::string>(false, std::string(name.Text()));
   }
+#ifdef KOERO_LEGACY
+  LogKoeROPhase("manager-ready-EquipmentResourceMgr-Create");
+#endif
 
+#ifndef KOERO_LEGACY
   CTownInfoMgr::Create();
   if (!g_townInfoMgr->LoadScript()) {
     const std::array<char, 6> titleSource = OBFUSCATE_SOURCE_ARRAY_CHAR("Error", 0xFF7D83CB791339D9ULL);
@@ -958,26 +998,47 @@ std::pair<bool, std::string> InitializeManagers() {
     EncryptedName<sizeof(textSource), 0xED5143E7C1B39315ULL>& text = OBFUSCATE_DECRYPT_NAME(0xED5143E7C1B39315ULL, textSource);
     MessageBoxA(nullptr, text.Text(), caption, MB_OK);
   }
+#ifdef KOERO_LEGACY
+  LogKoeROPhase("manager-ready-g_townInfoMgr-LoadScript");
+#endif
 
+#else
+  CTownInfoMgr::Create();
+  LogKoeROPhase("disabled-CTownInfoMgr-script");
+#endif
   if (!CreateCooldownOwner()) {
     const std::array<char, 32> nameSource = OBFUSCATE_SOURCE_ARRAY_CHAR("CCooltimerMgr::CreateInstance()", 0xB739073FE921AD6FULL);
     EncryptedName<sizeof(nameSource), 0xB739073FE921AD6FULL>& name = OBFUSCATE_DECRYPT_NAME(0xB739073FE921AD6FULL, nameSource);
     return std::pair<bool, std::string>(false, std::string(name.Text()));
   }
+#ifdef KOERO_LEGACY
+  LogKoeROPhase("manager-ready-CreateCooldownOwner");
+#endif
 
   if (!CRenewQuestMgr::Create()) {
     const std::array<char, 33> nameSource = OBFUSCATE_SOURCE_ARRAY_CHAR("CRenewQuestMgr::CreateInstance()", 0xC399B7091589B50BULL);
     EncryptedName<sizeof(nameSource), 0xC399B7091589B50BULL>& name = OBFUSCATE_DECRYPT_NAME(0xC399B7091589B50BULL, nameSource);
     return std::pair<bool, std::string>(false, std::string(name.Text()));
   }
+#ifdef KOERO_LEGACY
+  LogKoeROPhase("manager-ready-CRenewQuestMgr-Create");
+#endif
 
+#ifdef KOERO_LEGACY
+  LogKoeROPhase("disabled-modern-quest-classification");
+#else
   g_renewQuestMgr->LoadQuestInfo();
+#endif
   if (!CClanInfo::Create()) {
     const std::array<char, 31> nameSource = OBFUSCATE_SOURCE_ARRAY_CHAR("CClanInfoMgr::CreateInstance()", 0x955D4DF94DE9BB07ULL);
     EncryptedName<sizeof(nameSource), 0x955D4DF94DE9BB07ULL>& name = OBFUSCATE_DECRYPT_NAME(0x955D4DF94DE9BB07ULL, nameSource);
     return std::pair<bool, std::string>(false, std::string(name.Text()));
   }
+#ifdef KOERO_LEGACY
+  LogKoeROPhase("manager-ready-CClanInfo-Create");
+#endif
 
+#ifndef KOERO_LEGACY
   CChampionMonsterMgr::Create();
   if (!g_championMonsterMgr->Load()) {
     const std::array<char, 6> titleSource = OBFUSCATE_SOURCE_ARRAY_CHAR("Error", 0x936F3D2FFDFD87F5ULL);
@@ -987,12 +1048,22 @@ std::pair<bool, std::string> InitializeManagers() {
     EncryptedName<sizeof(textSource), 0x8741152D8FB34B4FULL>& text = OBFUSCATE_DECRYPT_NAME(0x8741152D8FB34B4FULL, textSource);
     MessageBoxA(nullptr, text.Text(), caption, MB_OK);
   }
+#ifdef KOERO_LEGACY
+  LogKoeROPhase("manager-ready-g_championMonsterMgr-Load");
+#endif
 
+#else
+  CChampionMonsterMgr::Create();
+  LogKoeROPhase("disabled-CChampionMonsterMgr-script");
+#endif
   if (!CMapPropertyMgr::Create()) {
     const std::array<char, 34> nameSource = OBFUSCATE_SOURCE_ARRAY_CHAR("CMapPropertyMgr::CreateInstance()", 0x2D33791F67AD47DFULL);
     EncryptedName<sizeof(nameSource), 0x2D33791F67AD47DFULL>& name = OBFUSCATE_DECRYPT_NAME(0x2D33791F67AD47DFULL, nameSource);
     return std::pair<bool, std::string>(false, std::string(name.Text()));
   }
+#ifdef KOERO_LEGACY
+  LogKoeROPhase("manager-ready-CMapPropertyMgr-Create");
+#endif
 
   g_session.InitMapTypeInfoTable();
   if (!RodexMailStore::Create()) {
@@ -1000,94 +1071,147 @@ std::pair<bool, std::string> InitializeManagers() {
     EncryptedName<sizeof(nameSource), 0x07112F85A39F4FABULL>& name = OBFUSCATE_DECRYPT_NAME(0x07112F85A39F4FABULL, nameSource);
     return std::pair<bool, std::string>(false, std::string(name.Text()));
   }
+#ifdef KOERO_LEGACY
+  LogKoeROPhase("manager-ready-RodexMailStore-Create");
+#endif
 
   if (!RouletteMgr::Create()) {
     const std::array<char, 32> nameSource = OBFUSCATE_SOURCE_ARRAY_CHAR("CRoulletteMgr::CreateInstance()", 0x45E3F103CBB5F157ULL);
     EncryptedName<sizeof(nameSource), 0x45E3F103CBB5F157ULL>& name = OBFUSCATE_DECRYPT_NAME(0x45E3F103CBB5F157ULL, nameSource);
     return std::pair<bool, std::string>(false, std::string(name.Text()));
   }
+#ifdef KOERO_LEGACY
+  LogKoeROPhase("manager-ready-RouletteMgr-Create");
+#endif
 
+#ifndef KOERO_LEGACY
   if (!CCURLMgr::Initialize()) {
     const std::array<char, 27> nameSource = OBFUSCATE_SOURCE_ARRAY_CHAR("CCURLMgr::CreateInstance()", 0xC39FB559A17D3963ULL);
     EncryptedName<sizeof(nameSource), 0xC39FB559A17D3963ULL>& name = OBFUSCATE_DECRYPT_NAME(0xC39FB559A17D3963ULL, nameSource);
     return std::pair<bool, std::string>(false, std::string(name.Text()));
   }
+#ifdef KOERO_LEGACY
+  LogKoeROPhase("manager-ready-CCURLMgr-Initialize");
+#endif
 
+#else
+  LogKoeROPhase("disabled-modern-http");
+#endif
   if (!CAccountLinkedUserDataMgr::Initialize()) {
     const std::array<char, 44> nameSource = OBFUSCATE_SOURCE_ARRAY_CHAR("CAccountLinkedUserDataMgr::CreateInstance()", 0x71B7691737C5A1AFULL);
     EncryptedName<sizeof(nameSource), 0x71B7691737C5A1AFULL>& name = OBFUSCATE_DECRYPT_NAME(0x71B7691737C5A1AFULL, nameSource);
     return std::pair<bool, std::string>(false, std::string(name.Text()));
   }
+#ifdef KOERO_LEGACY
+  LogKoeROPhase("manager-ready-CAccountLinkedUserDataMgr-Initialize");
+#endif
 
   if (!CCharacterLinkedUserDataMgr::Initialize()) {
     const std::array<char, 46> nameSource = OBFUSCATE_SOURCE_ARRAY_CHAR("CCharacterLinkedUserDataMgr::CreateInstance()", 0x6B3301E1A3079125ULL);
     EncryptedName<sizeof(nameSource), 0x6B3301E1A3079125ULL>& name = OBFUSCATE_DECRYPT_NAME(0x6B3301E1A3079125ULL, nameSource);
     return std::pair<bool, std::string>(false, std::string(name.Text()));
   }
+#ifdef KOERO_LEGACY
+  LogKoeROPhase("manager-ready-CCharacterLinkedUserDataMgr-Initialize");
+#endif
 
   if (!NMessageMgr::Initialize()) {
     const std::array<char, 30> nameSource = OBFUSCATE_SOURCE_ARRAY_CHAR("NMessageMgr::CreateInstance()", 0x2F2701A7E56D3D89ULL);
     EncryptedName<sizeof(nameSource), 0x2F2701A7E56D3D89ULL>& name = OBFUSCATE_DECRYPT_NAME(0x2F2701A7E56D3D89ULL, nameSource);
     return std::pair<bool, std::string>(false, std::string(name.Text()));
   }
+#ifdef KOERO_LEGACY
+  LogKoeROPhase("manager-ready-NMessageMgr-Initialize");
+#endif
 
   if (!CAsyncWorkMgr::Initialize(2)) {
     const std::array<char, 32> nameSource = OBFUSCATE_SOURCE_ARRAY_CHAR("CAsyncWorkMgr::CreateInstance()", 0x7989830DE73B9DBDULL);
     EncryptedName<sizeof(nameSource), 0x7989830DE73B9DBDULL>& name = OBFUSCATE_DECRYPT_NAME(0x7989830DE73B9DBDULL, nameSource);
     return std::pair<bool, std::string>(false, std::string(name.Text()));
   }
+#ifdef KOERO_LEGACY
+  LogKoeROPhase("manager-ready-CAsyncWorkMgr-Initialize");
+#endif
 
   if (!g_asyncWorkMgr->Start()) {
     const std::array<char, 33> nameSource = OBFUSCATE_SOURCE_ARRAY_CHAR("InstanceCAsyncWorkMgr()->Start()", 0xBDADDD87C5A50B6BULL);
     EncryptedName<sizeof(nameSource), 0xBDADDD87C5A50B6BULL>& name = OBFUSCATE_DECRYPT_NAME(0xBDADDD87C5A50B6BULL, nameSource);
     return std::pair<bool, std::string>(false, std::string(name.Text()));
   }
+#ifdef KOERO_LEGACY
+  LogKoeROPhase("manager-ready-g_asyncWorkMgr-Start");
+#endif
 
   if (!CWhisperBlockMgr::Initialize()) {
     const std::array<char, 35> nameSource = OBFUSCATE_SOURCE_ARRAY_CHAR("CWhisperBlockMgr::CreateInstance()", 0x899D11BB83695B0DULL);
     EncryptedName<sizeof(nameSource), 0x899D11BB83695B0DULL>& name = OBFUSCATE_DECRYPT_NAME(0x899D11BB83695B0DULL, nameSource);
     return std::pair<bool, std::string>(false, std::string(name.Text()));
   }
+#ifdef KOERO_LEGACY
+  LogKoeROPhase("manager-ready-CWhisperBlockMgr-Initialize");
+#endif
 
   if (!CreatePlayerNameDictionary()) {
     const std::array<char, 40> nameSource = OBFUSCATE_SOURCE_ARRAY_CHAR("CPlayerNameDictionary::CreateInstance()", 0x2B8725D7E95325F5ULL);
     EncryptedName<sizeof(nameSource), 0x2B8725D7E95325F5ULL>& name = OBFUSCATE_DECRYPT_NAME(0x2B8725D7E95325F5ULL, nameSource);
     return std::pair<bool, std::string>(false, std::string(name.Text()));
   }
+#ifdef KOERO_LEGACY
+  LogKoeROPhase("manager-ready-CreatePlayerNameDictionary");
+#endif
 
   if (!CGuildMgr::Create()) {
     const std::array<char, 28> nameSource = OBFUSCATE_SOURCE_ARRAY_CHAR("CGuildMgr::CreateInstance()", 0xD3E5516F89F161D1ULL);
     EncryptedName<sizeof(nameSource), 0xD3E5516F89F161D1ULL>& name = OBFUSCATE_DECRYPT_NAME(0xD3E5516F89F161D1ULL, nameSource);
     return std::pair<bool, std::string>(false, std::string(name.Text()));
   }
+#ifdef KOERO_LEGACY
+  LogKoeROPhase("manager-ready-CGuildMgr-Create");
+#endif
 
   if (!CEmblemDataMgr::Initialize()) {
     const std::array<char, 33> nameSource = OBFUSCATE_SOURCE_ARRAY_CHAR("CEmblemDataMgr::CreateInstance()", 0xF535E561137F138DULL);
     EncryptedName<sizeof(nameSource), 0xF535E561137F138DULL>& name = OBFUSCATE_DECRYPT_NAME(0xF535E561137F138DULL, nameSource);
     return std::pair<bool, std::string>(false, std::string(name.Text()));
   }
+#ifdef KOERO_LEGACY
+  LogKoeROPhase("manager-ready-CEmblemDataMgr-Initialize");
+#endif
 
   if (!CreateNavigationLinkParser()) {
     const std::array<char, 26> nameSource = OBFUSCATE_SOURCE_ARRAY_CHAR("CTagMgr::CreateInstance()", 0xA7471985F93F9BDFULL);
     EncryptedName<sizeof(nameSource), 0xA7471985F93F9BDFULL>& name = OBFUSCATE_DECRYPT_NAME(0xA7471985F93F9BDFULL, nameSource);
     return std::pair<bool, std::string>(false, std::string(name.Text()));
   }
+#ifdef KOERO_LEGACY
+  LogKoeROPhase("manager-ready-CreateNavigationLinkParser");
+#endif
 
   if (!CreateSignBoardMgr()) {
     const std::array<char, 32> nameSource = OBFUSCATE_SOURCE_ARRAY_CHAR("CSignBoardMgr::CreateInstance()", 0x5FFD7FABB5D1EF57ULL);
     EncryptedName<sizeof(nameSource), 0x5FFD7FABB5D1EF57ULL>& name = OBFUSCATE_DECRYPT_NAME(0x5FFD7FABB5D1EF57ULL, nameSource);
     return std::pair<bool, std::string>(false, std::string(name.Text()));
   }
+#ifdef KOERO_LEGACY
+  LogKoeROPhase("manager-ready-CreateSignBoardMgr");
+#endif
 
   InitializeSignBoardManager(s_signBoardMgr);
   if (!CAdventurerAgencyMgr::Initialize()) {
     return std::pair<bool, std::string>(false, std::string(AdventurerAgencyCreateInstanceName()().Text()));
   }
+#ifdef KOERO_LEGACY
+  LogKoeROPhase("manager-ready-CAdventurerAgencyMgr-Initialize");
+#endif
 
   if (!UIRequestJoinPartyMgr::Initialize()) {
     return std::pair<bool, std::string>(false, std::string(RequestJoinPartyCreateInstanceName()().Text()));
   }
+#ifdef KOERO_LEGACY
+  LogKoeROPhase("manager-ready-UIRequestJoinPartyMgr-Initialize");
+#endif
 
+#ifndef KOERO_LEGACY
   Singleton<CReputeMgr>::GetInstance()->Load();
   CItemDBToIDMgr::GetInstance()->Load();
   CItemReformMgr::Instance()->Load();
@@ -1100,15 +1224,98 @@ std::pair<bool, std::string> InitializeManagers() {
   if (!CAdventureGuideMgr::Create()) {
     return std::pair<bool, std::string>(false, std::string(AdventureGuideCreateInstanceName()().Text()));
   }
+#ifdef KOERO_LEGACY
+  LogKoeROPhase("manager-ready-CAdventureGuideMgr-Create");
+#endif
 
   Singleton<NEO_PACKAGEITEM::CNeoPackageItemMgr>::GetInstance()->LoadScript();
   Singleton<NEO_PACKAGEITEM::CPaidPackageItemMgr>::GetInstance()->LoadScript();
+#else
+  Singleton<CUIRegisterMgr>::GetInstance()->Load();
+  LogKoeROPhase("disabled-modern-collections-enchant-and-adventure-guide");
+#endif
   return std::pair<bool, std::string>(true, std::string(GoodResultName()().Text()));
 }
+
+#ifdef KOERO_LEGACY
+KoeROLoginConfiguration g_koeroLogin;
+#endif
+
+#ifdef KOERO_LEGACY
+static bool IsKoeROOriginalPath(const wchar_t* path) {
+  if (std::wcsncmp(path, L"\\\\?\\", 4) == 0) {
+    path += 4;
+  }
+  constexpr wchar_t original[] = L"D:\\KoeRO";
+  constexpr auto length = std::size(original) - 1;
+  return _wcsnicmp(path, original, length) == 0 && (path[length] == L'\\' || path[length] == L'\0');
+}
+
+static bool CanStartKoeROFromHere() {
+  constexpr DWORD capacity = 32768;
+  auto path = std::make_unique<wchar_t[]>(capacity);
+  const DWORD workingLength = GetCurrentDirectoryW(capacity, path.get());
+  if (workingLength == 0 || workingLength >= capacity || IsKoeROOriginalPath(path.get())) {
+    return false;
+  }
+  const DWORD executableLength = GetModuleFileNameW(nullptr, path.get(), capacity);
+  return executableLength != 0 && executableLength < capacity && !IsKoeROOriginalPath(path.get());
+}
+#endif
 
 // OFFSET: 0x00E5D390
 // FUNCTION: fn_24380
 int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR commandLine, int showCommand) {
+#ifdef KOERO_LEGACY
+  if (!CanStartKoeROFromHere()) {
+    MessageBoxW(nullptr, L"Start the experimental client from the development copy outside D:\\KoeRO.",
+                L"KoeRO Legacy", MB_OK | MB_ICONERROR);
+    return 1;
+  }
+#endif
+  std::string_view diagnosticArgument(commandLine);
+  const auto lastArgumentCharacter = diagnosticArgument.find_last_not_of(" \t");
+  diagnosticArgument = diagnosticArgument.substr(0, lastArgumentCharacter + 1);
+  if (diagnosticArgument == "--koero-diagnostico") {
+    return RunKoeRODiagnostics();
+  }
+
+#ifdef KOERO_LEGACY
+  constexpr std::string_view mapDiagnostic = "--koero-diagnostico-mapa";
+  constexpr std::string_view mapViewArgument = "--koero-vista-mapa ";
+  std::string mapView;
+  const bool diagnoseMap = diagnosticArgument.starts_with(mapDiagnostic);
+  const bool diagnosticOnly = diagnoseMap || diagnosticArgument == "--koero-diagnostico-login";
+  if (!LoadKoeROLoginConfiguration(g_koeroLogin)) {
+    if (!diagnosticOnly) {
+      ShowErrorDialog("Unable to load the KoeRO login configuration. See KoeRO-startup.log.", MB_OK);
+    }
+    return 1;
+  }
+  if (diagnoseMap) {
+    const auto argument = diagnosticArgument.substr(mapDiagnostic.size());
+    const auto base = argument.starts_with(' ') ? KoeROMapBaseName(argument.substr(1)) : std::string_view{};
+    return ProbeKoeROMapResources(std::string(base).c_str()) ? 0 : 2;
+  }
+  if (diagnosticOnly) {
+    return 0;
+  }
+  if (diagnosticArgument.starts_with(mapViewArgument)) {
+    const auto base = KoeROMapBaseName(diagnosticArgument.substr(mapViewArgument.size()));
+    if (base.empty()) {
+      LogKoeROPhase("map-view-name-invalid");
+      return 2;
+    }
+    mapView = std::string(base) + ".rsw";
+  }
+  LogKoeROPhase("bootstrap");
+  LogKoeROPhase("disabled-CPetEvolutionMgr");
+  LogKoeROPhase("disabled-CAchievementMgr");
+  LogKoeROPhase("disabled-CPrivateAirplaneMgr");
+  LogKoeROPhase("disabled-CCheckAttendanceMgr");
+  LogKoeROPhase("disabled-CChangeMaterialMgr");
+#endif
+
   ExitForProtectionCheck(commandLine);
 
   HANDLE mutex;
@@ -1117,9 +1324,11 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR commandLine, in
   }
 
   g_commandLine = commandLine;
+#ifndef KOERO_LEGACY
   if (RestartFromCommandLine() == 1) {
     return 0;
   }
+#endif
 
   if (!CNProtectGameGuardMgr::Create()) {
     const std::array<char, 47> guardErrorSource =
@@ -1136,6 +1345,7 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR commandLine, in
     return 1;
   }
 
+#ifndef KOERO_LEGACY
   if (!CGGHashMgr::Create()) {
     const std::array<char, 18> hashErrorSource = OBFUSCATE_SOURCE_ARRAY_CHAR("GGHash Init Error", 0x8F3F2FA959977F9FULL);
     EncryptedName<sizeof(hashErrorSource), 0x8F3F2FA959977F9FULL>& hashError =
@@ -1145,9 +1355,15 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR commandLine, in
   }
 
   g_ggHashMgr->IsValid();
+#else
+  LogKoeROPhase("disabled-modern-RagHash-manifest");
+#endif
   CThemidaMgr::Check();
   s_threadIds.insert(GetCurrentThreadId());
 
+#ifdef KOERO_LEGACY
+  GetCurrentDirectoryA(sizeof(g_applicationDirectory), g_applicationDirectory);
+#else
   {
     myGPack::CGPakUpdate update;
     if (update.Open("data.grf ")) {
@@ -1157,6 +1373,8 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR commandLine, in
     GetCurrentDirectoryA(sizeof(g_applicationDirectory), g_applicationDirectory);
     RemovePath(FormatOwnedString("%s%s", g_applicationDirectory, "\\skin\\default"), 1, false);
   }
+
+#endif
 
   BinkSetSoundSystem(BinkOpenDirectSound, 0);
   if (!InitUnhandledExceptionHandler(reinterpret_cast<int (*)()>(&IgnoreNull))) {
@@ -1194,6 +1412,7 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR commandLine, in
   EncryptedName<sizeof(rocSource), 0xE3FB23537D2785BFULL>& roc = OBFUSCATE_DECRYPT_NAME(0xE3FB23537D2785BFULL, rocSource);
   g_session.SetOption(18, std::strstr(commandLine, roc.Text()) != nullptr);
 
+#ifndef KOERO_LEGACY
   const std::array<char, 15> stoveSandboxSource = OBFUSCATE_SOURCE_ARRAY_CHAR("/stove_sandbox", 0x1FDB81175D1557E3ULL);
   EncryptedName<sizeof(stoveSandboxSource), 0x1FDB81175D1557E3ULL>& stoveSandbox = OBFUSCATE_DECRYPT_NAME(0x1FDB81175D1557E3ULL, stoveSandboxSource);
   if (std::strstr(commandLine, stoveSandbox.Text())) {
@@ -1329,13 +1548,19 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR commandLine, in
   account.Text();
   g_launchFromPc = std::strstr(commandLine, "pc") != nullptr;
 
+#endif
   char protection[64];
   std::memset(protection, 0, sizeof(protection));
   const std::array<char, 9> dataGrfSource = OBFUSCATE_SOURCE_ARRAY_CHAR("data.grf", 0x875FCDF1E7A1795FULL);
   EncryptedName<sizeof(dataGrfSource), 0x875FCDF1E7A1795FULL>& dataGrf = OBFUSCATE_DECRYPT_NAME(0x875FCDF1E7A1795FULL, dataGrfSource);
+#ifndef KOERO_LEGACY
   g_pakRegistry.Add(dataGrf.Text());
+#else
+  LogKoeROPhase("resources-mounted");
+#endif
   InitializeServiceStrings(protection);
 
+#ifndef KOERO_LEGACY
   const std::array<char, 15> patchSandboxSource = OBFUSCATE_SOURCE_ARRAY_CHAR("/stove_sandbox", 0x79DF094DD9616575ULL);
   EncryptedName<sizeof(patchSandboxSource), 0x79DF094DD9616575ULL>& patchSandbox = OBFUSCATE_DECRYPT_NAME(0x79DF094DD9616575ULL, patchSandboxSource);
   if (!std::strstr(g_commandLine, patchSandbox.Text())) {
@@ -1347,8 +1572,17 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR commandLine, in
     }
   }
 
+#endif
+#ifdef KOERO_LEGACY
+  LogKoeROPhase("session-init");
+#endif
   g_session.Init();
 
+#ifdef KOERO_LEGACY
+  if (ReadSetup() == 0) {
+    LogKoeROPhase("setup-registry-unavailable");
+  }
+#else
   const std::array<char, 10> setupSource = OBFUSCATE_SOURCE_ARRAY_CHAR("Setup.exe", 0x4755C1355575FD37ULL);
   EncryptedName<sizeof(setupSource), 0x4755C1355575FD37ULL>& setup = OBFUSCATE_DECRYPT_NAME(0x4755C1355575FD37ULL, setupSource);
   while (ReadSetup() == 0) {
@@ -1356,6 +1590,8 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR commandLine, in
       WaitForSingleObject(StartClientProcess(const_cast<char*>(setup.Text())), INFINITE);
     }
   }
+
+#endif
 
   const std::array<char, 9> saveDataSource = OBFUSCATE_SOURCE_ARRAY_CHAR("savedata", 0x11CB35636377DD07ULL);
   EncryptedName<sizeof(saveDataSource), 0x11CB35636377DD07ULL>& saveData = OBFUSCATE_DECRYPT_NAME(0x11CB35636377DD07ULL, saveDataSource);
@@ -1392,8 +1628,17 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR commandLine, in
     return 0;
   }
 
+#ifdef KOERO_LEGACY
+  LogKoeROPhase("session-client-data");
+#endif
   g_session.InitClientData();
 
+#ifdef KOERO_LEGACY
+  if (GetModuleHandleA(nullptr) != instance) {
+    LogKoeROPhase("critical-invalid-client-module");
+    return 1;
+  }
+#else
   if (!(IsLegacyWindows() ? CheckClientProcess9x() : CheckClientProcessNT())) {
     const std::array<char, 0x3B> messageSource =
         OBFUSCATE_SOURCE_ARRAY_CHAR("정상적인 라그나로크 클라이언트를 실행시켜 주시기 바랍니다.", 0x5DAD2D25D9259B93ULL);
@@ -1402,15 +1647,23 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR commandLine, in
     return 0;
   }
 
+#endif
+
   ResourceMgr& resources = ResourceMgr::Instance();
   const std::array<char, 17> resourceNamesSource = OBFUSCATE_SOURCE_ARRAY_CHAR("resNameTable.txt", 0x1F1D51274373C1FDULL);
   EncryptedName<sizeof(resourceNamesSource), 0x1F1D51274373C1FDULL>& resourceNames = OBFUSCATE_DECRYPT_NAME(0x1F1D51274373C1FDULL, resourceNamesSource);
   resources.LoadAliases(reinterpret_cast<int>(resourceNames.Text()));
 
+#ifdef KOERO_LEGACY
+  LogKoeROPhase("window");
+#endif
   if (!InitApp(instance, showCommand)) {
     return 1;
   }
 
+#ifdef KOERO_LEGACY
+  LogKoeROPhase("managers");
+#endif
   std::pair<bool, std::string> managers = InitializeManagers();
   if (!managers.first) {
     const std::array<char, 6> errorSource = OBFUSCATE_SOURCE_ARRAY_CHAR("ERROR", 0x5F93A1C3A7AD7537ULL);
@@ -1419,6 +1672,9 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR commandLine, in
     return 1;
   }
 
+#ifdef KOERO_LEGACY
+  LogKoeROPhase("graphics");
+#endif
   if (GetRenderSystemHolder()->Initialize(g_configuredRenderBackend, hWnd) < 0) {
     const std::array<char, 41> deviceFailureSource = OBFUSCATE_SOURCE_ARRAY_CHAR("Cannot init d3d OR grf file has problem.", 0x474DC581D5E98357ULL);
     EncryptedName<sizeof(deviceFailureSource), 0x474DC581D5E98357ULL>& deviceFailure = OBFUSCATE_DECRYPT_NAME(0x474DC581D5E98357ULL, deviceFailureSource);
@@ -1427,6 +1683,9 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR commandLine, in
   }
 
   g_renderer = GetRenderSystemHolder()->CreateRenderer();
+#ifdef KOERO_LEGACY
+  LogKoeROPhase("winsock");
+#endif
   if (!g_replayMode && !InitializeConnections()) {
     return 1;
   }
@@ -1447,6 +1706,9 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR commandLine, in
   g_skinInfo.Refresh();
   CreateTrigonometricTable();
 
+#ifdef KOERO_LEGACY
+  g_loginStartMode = LOGIN_STATE_LOGIN;
+#else
   if (g_serviceType == ServiceTaiwan || g_serviceType == ServiceMalaysia || g_serviceType == ServiceSingapore ||
       (g_serviceType == ServiceIndonesia && g_serviceMode == ServerPrimary) || g_serviceType == ServiceBrazil) {
     g_loginStartMode = LOGIN_STATE_LICENSE;
@@ -1456,6 +1718,8 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR commandLine, in
   } else {
     g_loginStartMode = LOGIN_STATE_WARNING;
   }
+
+#endif
 
   const std::array<char, 5> memoSource = OBFUSCATE_SOURCE_ARRAY_CHAR("memo", 0xC5995F4B9FE96B89ULL);
   EncryptedName<sizeof(memoSource), 0xC5995F4B9FE96B89ULL>& memo = OBFUSCATE_DECRYPT_NAME(0xC5995F4B9FE96B89ULL, memoSource);
@@ -1495,7 +1759,22 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR commandLine, in
   CloseHandle(mutex);
   SetPriorityClass(GetCurrentProcess(), g_session.m_priorityClass);
 
+#ifdef KOERO_LEGACY
+  if (!mapView.empty()) {
+    g_session.SetPlayerPosition(-1, -1, 0);
+    g_session.SetJob(JT_NOVICE);
+    g_session.SetFlag(SEX_MALE);
+    g_session.m_head = 1;
+    g_session.m_headPalette = 0;
+    LogKoeROPhase("world-offline-preview");
+    g_modeMgr.Run(1, mapView.c_str());
+  } else {
+    LogKoeROPhase("login-mode");
+    g_modeMgr.Run(0, "login.rsw");
+  }
+#else
   g_modeMgr.Run(0, "login.rsw");
+#endif
 
   g_windowMgr.DestroyBackgroundSurface();
   GetRagConnection().Close();
@@ -1508,7 +1787,9 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR commandLine, in
   CMapInfoMgr::Destroy();
   ResourceMgr::Instance().UnloadAll();
   g_texMgr.Clear();
+#ifndef KOERO_LEGACY
   SaveDisplayDeviceSettings();
+#endif
   GetRenderSystemHolder()->DestroyRenderer(g_renderer);
   GetRenderSystemHolder()->Close();
 

@@ -20,6 +20,7 @@ public:
   void Close();
   bool Update();
   bool CopyTo(CTexture* texture);
+  void SetVolume(int volume);
   // INLINED
   BinkHandle* Handle() const {
     return this->m_handle;

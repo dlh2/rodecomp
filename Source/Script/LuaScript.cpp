@@ -1,3 +1,6 @@
+#ifdef KOERO_LEGACY
+#include "Client/Application/KoeRODiagnostics.h"
+#endif
 #include "UI/Window/WindowId.h"
 #include "Contents/Effects/Core/EffectMessageId.h"
 #include "Script/LuaScript.h"
@@ -1018,7 +1021,11 @@ void LuaScript::Error(const char* caption, const char* format, ...) {
   va_start(arguments, format);
   _vsnprintf_s(text, sizeof(text), _TRUNCATE, format, arguments);
   va_end(arguments);
+#ifdef KOERO_LEGACY
+  LogKoeROLuaError(caption, text);
+#else
   MessageBoxA(nullptr, text, caption, MB_OK);
+#endif
 }
 
 // OFFSET: 0x00AFDC60
@@ -1066,6 +1073,12 @@ bool LuaScript::Call(std::string function, const char* signature, ...) {
   va_list arguments;
   va_start(arguments, signature);
   lua_getglobal(this->m_state, function.c_str());
+#ifdef KOERO_LEGACY
+  if (!lua_isfunction(this->m_state, -1)) {
+    lua_pop(this->m_state, 1);
+    return false;
+  }
+#endif
   int inputCount = 0;
 
   while (*signature) {
@@ -1144,12 +1157,23 @@ bool LuaScript::CallTable(std::string table, std::string function, const char* s
     return false;
   }
 
+  lua_getglobal(this->m_state, table.c_str());
+#ifdef KOERO_LEGACY
+  if (!lua_istable(this->m_state, -1)) {
+    lua_pop(this->m_state, 1);
+    return false;
+  }
+#endif
+  lua_getfield(this->m_state, -1, function.c_str());
+#ifdef KOERO_LEGACY
+  if (!lua_isfunction(this->m_state, -1)) {
+    lua_pop(this->m_state, 2);
+    return false;
+  }
+#endif
+
   va_list arguments;
   va_start(arguments, signature);
-
-  lua_getglobal(this->m_state, table.c_str());
-  lua_getfield(this->m_state, -1, function.c_str());
-
   int inputCount = 0;
 
   while (*signature) {

@@ -26,6 +26,9 @@ public:
   void UpdateStatus();
   int Status() const;
   bool Send(int bytes, const void* data);
+#ifdef KOERO_LEGACY
+  bool SendTraditional(int bytes, const void* data);
+#endif
   int Read(void* output, int bytes, unsigned char exact);
   bool ReadPacket(void* output, unsigned short* bytes);
   bool ReadPacket(void* output, unsigned short* bytes, const PacketLengths& lengths);
@@ -46,6 +49,9 @@ public:
   unsigned& SendDeadline() {
     return this->m_sendDeadline;
   }
+
+private:
+  bool QueuePacket(int bytes, const void* data);
 
 protected:
   /* 0004 */ SOCKET m_socket;

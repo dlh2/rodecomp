@@ -39,6 +39,7 @@ Pipeline, in this order:
     python scripts/exe/build_exe.py                     # compile + link + patch, fail on any error
     python scripts/exe/build_exe.py --force-multiple    # accept duplicate definitions
     python scripts/exe/build_exe.py --link-only         # relink objects from a previous run (+ patch)
+    python scripts/exe/build_exe.py --koero-legacy     # x86 KoeRO profile without STOVE
     python scripts/exe/build_exe.py --no-postprocess    # leave the linked exe unpatched
     python scripts/exe/build_exe.py --toolchain DIR     # use this toolchain directory
 """
@@ -70,7 +71,7 @@ SYSTEM_LIBS = [
     "ole32.lib", "oleaut32.lib", "uuid.lib", "shell32.lib", "imm32.lib", "version.lib",
     "comctl32.lib", "comdlg32.lib", "shlwapi.lib", "wininet.lib", "gdiplus.lib", "bcrypt.lib",
     "dxguid.lib", "ddraw.lib", "d3d9.lib", "dinput8.lib", "dbghelp.lib", "crypt32.lib",
-    "iphlpapi.lib", "psapi.lib", "wintrust.lib", "winhttp.lib", "netapi32.lib",
+    "iphlpapi.lib", "psapi.lib", "wintrust.lib", "winhttp.lib", "netapi32.lib", "xmllite.lib",
 ]
 
 
@@ -358,11 +359,24 @@ def find_toolchain(explicit=None, link=True, offer_install=True):
     return vs
 
 
-def build_import_libs(tc, out_dir):
+KOERO_EXCLUDED_IMPORTS = {"basesdk", "iapsdk"}
+
+
+def import_definitions(koero_legacy):
+    directory = EXE_DIR / "imports"
+    definitions = sorted(directory.glob("*.def"))
+    if not koero_legacy:
+        return definitions
+    legacy = {definition.name: definition for definition in (directory / "koero-legacy").glob("*.def")}
+    return [legacy.get(definition.name, definition) for definition in definitions
+            if definition.stem.lower() not in KOERO_EXCLUDED_IMPORTS]
+
+
+def build_import_libs(tc, out_dir, koero_legacy=False):
     lib_dir = out_dir / "importlibs"
     lib_dir.mkdir(exist_ok=True)
     libs = []
-    for definition in sorted((EXE_DIR / "imports").glob("*.def")):
+    for definition in import_definitions(koero_legacy):
         lib = lib_dir / (definition.stem + ".lib")
         result = tc.run("lib.exe", ["/nologo", "/MACHINE:X86", f"/DEF:{tc.path(definition)}", f"/OUT:{tc.path(lib)}"])
         if result.returncode != 0:
@@ -375,8 +389,18 @@ def build_import_libs(tc, out_dir):
 # listed data/compile.json unit plus any extra include directories (relative to
 # the repository). Clank does not know about these files.
 EXE_ONLY_UNITS = {
+    "Source/Client/Application/KoeRODiagnostics.cpp": ("Source/Client/Application/Launcher.cpp", ["ThirdParty/zlib"]),
     "Recovered/nProtect/GameGuard.cpp": ("Source/Security/NProtectGameGuardMgr.cpp", []),
 }
+
+
+def load_compile_config(koero_legacy=False):
+    config = json.loads((ROOT / "data" / "compile.json").read_text(encoding="utf-8"))
+    if koero_legacy:
+        del config["units"]["Source/Client/Stove/StoveMgr.cpp"]
+        for flags in config["shapes"]:
+            flags.append("/DKOERO_LEGACY")
+    return config
 
 
 def exe_units(config):
@@ -788,7 +812,8 @@ def summarize(log, out_dir):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--out", default=str(ROOT / "build" / "exe"), help="output directory")
+    parser.add_argument("--out", help="output directory (defaults to build/exe or build/exe-koero-legacy)")
+    parser.add_argument("--koero-legacy", action="store_true", help="compile without STOVE SDKs and skip post-link patches")
     parser.add_argument("--jobs", type=int, default=os.cpu_count(), help="parallel compiles")
     parser.add_argument("--force-multiple", action="store_true",
                         help="link despite duplicate definitions (/FORCE:MULTIPLE)")
@@ -799,9 +824,15 @@ def main():
                         help="skip scripts/exe/postprocess.py (binary patches of the shipped exe)")
     args = parser.parse_args()
 
-    out_dir = Path(args.out)
+    out_dir = Path(args.out or ROOT / "build" / ("exe-koero-legacy" if args.koero_legacy else "exe"))
+    profile_marker = out_dir / ".koero-legacy"
+    if args.link_only and (args.koero_legacy or profile_marker.exists()):
+        parser.error("--link-only cannot reuse objects from a KOERO_LEGACY build")
     out_dir.mkdir(parents=True, exist_ok=True)
-    config = json.loads((ROOT / "data" / "compile.json").read_text(encoding="utf-8"))
+    config = load_compile_config(args.koero_legacy)
+    if args.koero_legacy:
+        profile_marker.touch()
+    no_postprocess = args.no_postprocess or args.koero_legacy
     try:
         tc = find_toolchain(args.toolchain)
     except ToolchainNotFound as error:
@@ -821,7 +852,7 @@ def main():
     # inputs: linking again would give the same file.
     exe = out_dir / "Ragexe.exe"
     stamp_file = out_dir / "link.stamp.json"
-    inputs = link_inputs(objects, extra, args.no_postprocess)
+    inputs = link_inputs(objects, extra, no_postprocess, args.koero_legacy)
     try:
         previous = json.loads(stamp_file.read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -833,11 +864,11 @@ def main():
     stamp_file.unlink(missing_ok=True)
 
     print(f"linking {len(objects)} objects...", flush=True)
-    code, log, exe = link(tc, [*objects, *build_import_libs(tc, out_dir)], out_dir, extra)
+    code, log, exe = link(tc, [*objects, *build_import_libs(tc, out_dir, args.koero_legacy)], out_dir, extra)
     summarize(log, out_dir)
     if code == 0:
         print(f"built {exe}")
-        if not args.no_postprocess:
+        if not no_postprocess:
             try:
                 postprocess.run(exe)
             except postprocess.PatchError as error:
@@ -845,18 +876,21 @@ def main():
                 sys.exit(f"postprocess failed, removed {exe}: {error}")
         if not compile_failures:
             stamp_file.write_text(json.dumps({"inputs": inputs, "exe": exe.stat().st_mtime_ns}), encoding="utf-8")
+    if not args.koero_legacy and code == 0 and not compile_failures:
+        profile_marker.unlink(missing_ok=True)
     sys.exit(1 if code != 0 or compile_failures else 0)
 
 
-def link_inputs(objects, extra, no_postprocess):
+def link_inputs(objects, extra, no_postprocess, koero_legacy=False):
     """What decides the linked exe besides the objects' contents: object list, flags, import .def
     files, this script and the post-link patches (by content)."""
-    files = [Path(__file__), *sorted((EXE_DIR / "imports").glob("*.def")), *sorted((EXE_DIR / "patches").glob("*.py")),
-             EXE_DIR / "postprocess.py"]
+    files = [Path(__file__), *import_definitions(koero_legacy)]
+    if not no_postprocess:
+        files += [*sorted((EXE_DIR / "patches").glob("*.py")), EXE_DIR / "postprocess.py"]
     digest = hashlib.sha256()
     for f in files:
         digest.update(f.name.encode() + b"\0" + f.read_bytes() + b"\0")
-    return {"objects": [str(o) for o in objects], "extra": extra, "postprocess": not no_postprocess, "files": digest.hexdigest()}
+    return {"objects": [str(o) for o in objects], "extra": extra, "postprocess": not no_postprocess, "koero_legacy": koero_legacy, "files": digest.hexdigest()}
 
 
 if __name__ == "__main__":

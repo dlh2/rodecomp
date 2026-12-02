@@ -487,14 +487,6 @@ void ConfirmPurchaseCallback::operator()(Stove::PCSDK::CallbackResult callbackRe
   }
 }
 
-// OFFSET: 0x0063DB80
-// FUNCTION: fn_04794
-void CSession::AddInventoryCategoryItem(const ITEM_INFO& item, int list) {
-  if (static_cast<unsigned int>(list) <= 10) {
-    this->inventoryCategories[list].push_back(item);
-  }
-}
-
 // OFFSET: 0x0063DC50
 // FUNCTION: fn_04795
 bool CStoveMgr::Initialize() {

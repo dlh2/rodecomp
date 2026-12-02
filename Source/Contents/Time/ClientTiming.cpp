@@ -541,6 +541,9 @@ void CSession::RefreshTrackedAchievement(int id) {
   SessionRecord6144 progress = foundRecord != g_session.achievements.end() ? foundRecord->second : SessionRecord6144();
 
   AchievementInfo info;
+  if (!g_achievementMgr) {
+    return;
+  }
   g_achievementMgr->GetAchievement(info, id);
   found->completed = progress.completed;
 

@@ -1,3 +1,6 @@
+#ifdef KOERO_LEGACY
+#include "Client/Application/KoeRODiagnostics.h"
+#endif
 #include "Client/Session/Session.h"
 #include "Client/Session/MemorialDungeonState.h"
 #include "Contents/Items/ItemId.h"
@@ -3078,6 +3081,7 @@ static int GetSystemMilliseconds() {
 // OFFSET: 0x00DE3F20
 // FUNCTION: fn_23489
 void CSession::Init() {
+#ifndef KOERO_LEGACY
   char modulePath[MAX_PATH];
   char directory[MAX_PATH];
   std::memset(modulePath, 0, sizeof(modulePath));
@@ -3095,6 +3099,7 @@ void CSession::Init() {
     RegSetValueExA(key, valueName.c_str(), 0, REG_SZ, reinterpret_cast<const BYTE*>(directory), static_cast<DWORD>(std::strlen(directory)));
   }
 
+#endif
   this->m_averagePing = 0;
   this->m_chatTarget = 0;
   this->m_showEffects = 1;
@@ -4166,6 +4171,7 @@ CSession::CSession()
     const char* captionText = OBFUSCATE_ARRAY_TEXT("Error", 0x050505679903579BULL, char);
     MessageBoxA(nullptr, OBFUSCATE_ARRAY_TEXT("InstanceCBarterMarketItem2Mgr::CreateInstance()", 0x83EFBFBB37EDBDBDULL, char), captionText, MB_OK);
   }
+#ifndef KOERO_LEGACY
   if (!CPetEvolutionMgr::Create()) {
     const char* captionText = OBFUSCATE_ARRAY_TEXT("Error", 0xAD075B8DB599F1CDULL, char);
     MessageBoxA(nullptr, OBFUSCATE_ARRAY_TEXT("CPetEvolutionMgr file Init", 0xDD3913D5D7F97BE1ULL, char), captionText, MB_OK);
@@ -4175,20 +4181,25 @@ CSession::CSession()
     MessageBoxA(nullptr, OBFUSCATE_ARRAY_TEXT("CAchievementMgr file init", 0x2F8B0F37118D157FULL, char), captionText, MB_OK);
   }
 
+#endif
   this->m_newRobeDrawOnTop = false;
   this->m_localMapMove = 0;
   this->m_swapEquipmentMode = 0;
   this->m_makeableDoram = 1;
   this->m_swapEquipmentTick = 0;
+#ifndef KOERO_LEGACY
   CPrivateAirplaneMgr::Create();
   CCheckAttendanceMgr::Create();
+#endif
   this->m_equipViewLook[9] = 0;
   this->extraInventorySlots = 0;
   CMapInfoMgr::Create();
   this->madogearType = MADOGEAR_TYPE_NONE;
   this->m_maxBaseLevel4th = 0;
   this->m_maxJobLevel4th = 0;
+#ifndef KOERO_LEGACY
   CChangeMaterialMgr::CreateInstance();
+#endif
   this->m_options.Clear();
   this->m_limitedSaleRequestTick = 0;
   this->m_damageSkinIndex = 0;
@@ -4205,6 +4216,9 @@ void CSession::LoadLuaDataFiles() {
     this->m_hotkeyScript->Open();
   }
 
+#ifdef KOERO_LEGACY
+  LogKoeROPhase("disabled-modern-LuaFiles514-bundle");
+#else
   this->m_hotkeyScript->Load("Lua Files\\DataInfo\\ChangeDirectoryList", true, false);
   this->m_hotkeyScript->Load("Lua Files\\MsgString_KR", true, false);
   this->m_hotkeyScript->Load("Lua Files\\Common", true, false);
@@ -4220,7 +4234,13 @@ void CSession::LoadLuaDataFiles() {
   }
 
   this->m_hotkeyScript->Load("SaveData\\UserKeys", false, true);
+#ifndef KOERO_LEGACY
   this->ResetHotkeySlots();
+#else
+  if (this->m_hotkeyScript->HasTable("HotKey")) {
+    this->ResetHotkeySlots();
+  }
+#endif
   this->m_hotkeyScript->Load("Lua Files\\DataInfo\\NPCIdentity", true, false);
   this->m_hotkeyScript->Load("Lua Files\\DataInfo\\jobName_F", true, false);
   this->m_hotkeyScript->Load("Lua Files\\DataInfo\\jobName", true, false);
@@ -4274,7 +4294,11 @@ void CSession::LoadLuaDataFiles() {
     this->m_hotkeyScript->Load("Lua Files\\SprEditInfo\\_New_SmallLayerDir_female", true, false);
     this->m_newRobeDrawOnTop = true;
   } else {
+#ifdef KOERO_LEGACY
+    LogKoeROPhase("optional-sprite-layer-table-missing");
+#else
     MessageBoxA(nullptr, "NO!! 2D_LAYER_NEW_TABLE", "알림", MB_OK);
+#endif
   }
 
   this->m_hotkeyScript->Load("Lua Files\\DataInfo\\PCJobName", true, false);
@@ -4347,6 +4371,7 @@ void CSession::LoadLuaDataFiles() {
   g_cashEmotionMgr->LoadScripts();
   this->m_hotkeyScript->Load("Lua Files\\AdventureGuide\\AvailableJobList_F", true, false);
   this->m_hotkeyScript->Load("Lua Files\\AdventureGuide\\AvailableJobList", true, false);
+#endif
 }
 
 // OFFSET: 0x00DE98B0
@@ -6042,7 +6067,11 @@ void CSession::LoadSessionTables() {
   session->InitResourceNameTables();
   session->InitJobSpriteNames();
   session->InitJobNameTable();
+#ifdef KOERO_LEGACY
+  session->m_npcLocationRadius.clear();
+#else
   session->InitNpcLocationRadius();
+#endif
   session->InitCommandTables();
   session->InitVariables();
   session->ClearItemContainers();
@@ -6067,4 +6096,12 @@ void CSession::LoadSessionTables() {
   session->LoadMapPosTable();
   session->LoadExceptionMinimapNameTable();
   session->InitPetActionTable();
+}
+
+// OFFSET: 0x0063DB80
+// FUNCTION: fn_04794
+void CSession::AddInventoryCategoryItem(const ITEM_INFO& item, int list) {
+  if (static_cast<unsigned int>(list) <= 10) {
+    this->inventoryCategories[list].push_back(item);
+  }
 }

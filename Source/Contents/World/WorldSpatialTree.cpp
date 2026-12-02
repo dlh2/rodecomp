@@ -11,7 +11,7 @@
 
 // OFFSET: 0x00AC64F0
 // FUNCTION: fn_17651
-CWorld::CWorld() {
+CWorld::CWorld() : gameMode(nullptr), terrain(nullptr), published(0), movies(nullptr) {
   this->partyRestricted = false;
   this->serializedSpatial = nullptr;
   this->pending = 0;

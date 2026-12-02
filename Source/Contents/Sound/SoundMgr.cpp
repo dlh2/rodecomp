@@ -11,7 +11,18 @@
 #include <new>
 #include <process.h>
 
+#ifdef KOERO_LEGACY
+namespace {
+using StreamStatusFunction = unsigned int (__stdcall*)(void*);
+StreamStatusFunction OptionalStreamStatus() {
+  static const auto status = reinterpret_cast<StreamStatusFunction>(
+    GetProcAddress(GetModuleHandleW(L"Mss32.dll"), "_AIL_stream_status@4"));
+  return status;
+}
+}
+#else
 extern "C" __declspec(dllimport) unsigned int __stdcall AIL_stream_status(void* stream);
+#endif
 extern "C" __declspec(dllimport) int __stdcall AIL_3D_room_type(void* provider);
 extern "C" __declspec(dllimport) void __stdcall AIL_end_sample(void* sample);
 extern "C" __declspec(dllimport) void __stdcall AIL_end_3D_sample(void* sample);
@@ -441,6 +452,10 @@ bool CSoundMgr::IsComplete() const {
     return false;
   }
 
+#ifdef KOERO_LEGACY
+  const auto status = OptionalStreamStatus();
+  return status && (status(this->secondaryStream) == 2 || status(this->stream) == 2);
+#else
   if (AIL_stream_status(this->secondaryStream) == 2) {
     return true;
   }
@@ -450,12 +465,18 @@ bool CSoundMgr::IsComplete() const {
   }
 
   return false;
+#endif
 }
 
 // OFFSET: 0x00639AC0
 // FUNCTION: fn_04758
 bool CSoundMgr::IsStopped() const {
+#ifdef KOERO_LEGACY
+  const auto status = OptionalStreamStatus();
+  return status && this->stream && status(this->stream) == 8;
+#else
   return this->stream && AIL_stream_status(this->stream) == 8;
+#endif
 }
 
 // OFFSET: 0x00639AE0

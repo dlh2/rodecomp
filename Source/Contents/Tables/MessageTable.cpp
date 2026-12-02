@@ -5090,7 +5090,18 @@ void InsertMessageRow(std::vector<const char*>& row) {
 // FUNCTION: fn_18374
 void ImportMessageTable() {
   g_messageStrings.clear();
+#ifdef KOERO_LEGACY
+  std::vector<char*> rows;
+  if (g_messageTableObject.LoadTokens(rows, "msgstringtable.txt", COMMON_OBJECT_TOKENS_HASH)) {
+    // The original preserves the first login/error message IDs. Later IDs diverge.
+    const std::size_t commonLoginMessages = 16;
+    for (std::size_t id = 0; id < rows.size() && id < commonLoginMessages; ++id) {
+      InsertMessage(static_cast<int>(id), rows[id]);
+    }
+  }
+#else
   g_messageTableObject.LoadCsv("msgstringtable.csv", TransformFields, InsertMessageRow);
+#endif
 }
 
 // OFFSET: 0x00B00EC0

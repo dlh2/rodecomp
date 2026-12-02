@@ -579,7 +579,9 @@ bool LoadItemIntegerTable(std::vector<int>& values, const char* name) {
     name = g_serverLanguage->ServiceName(name);
   }
   if (!file.Open(name, 0, true, false)) {
+#ifndef KOERO_LEGACY
     MessageBoxA(nullptr, "Can't open file", "ErrorMessage", 0);
+#endif
     return false;
   }
 

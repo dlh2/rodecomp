@@ -1,4 +1,5 @@
 #include "Archive/GPak.h"
+#include "Archive/PakDiskFormat.h"
 #include "Archive/GPakEx.h"
 #include "Archive/PakCrypter.h"
 #include "Archive/GPakUpdate.h"
@@ -34,16 +35,11 @@
 
 namespace {
 
-#pragma pack(push, 1)
+  using myGPack::PakHeaderFile;
+  using myGPack::PakTableFile;
+  using myGPack::PakEntryFile;
 
-  struct PakHeaderFile {
-    /* 0000 */ char signature[16];
-    /* 0010 */ std::uint8_t padding_0010[14];
-    /* 001E */ std::uint32_t tableOffset;
-    /* 0022 */ std::uint32_t seed;
-    /* 0026 */ std::uint32_t entryCount;
-    /* 002A */ std::uint32_t version;
-  };
+#pragma pack(push, 1)
 
   struct PakFileHeader {
     /* 0000 */ char signature[16];
@@ -53,23 +49,10 @@ namespace {
     /* 002A */ std::uint32_t version;
   };
 
-  struct PakTableFile {
-    /* 0000 */ std::uint32_t compressedSize;
-    /* 0004 */ std::uint32_t originalSize;
-  };
-
   struct PakTableFileV3 {
     /* 0000 */ std::uint32_t auxiliarySize;
     /* 0004 */ std::uint32_t compressedSize;
     /* 0008 */ std::uint32_t originalSize;
-  };
-
-  struct PakEntryFile {
-    /* 0000 */ std::uint32_t compressedSize;
-    /* 0004 */ std::uint32_t alignedSize;
-    /* 0008 */ std::uint32_t originalSize;
-    /* 000C */ std::uint8_t flags;
-    /* 000D */ std::uint32_t dataOffset;
   };
 
   struct PakEntryFileV3 {
@@ -142,12 +125,15 @@ inline void CGPak::Clear() {
 // OFFSET: 0x00AEBDB0
 // FUNCTION: fn_18132
 bool CGPak::Open(CPakFile* file) {
-  if (!file) {
+  if (!file || file->GetSize() < sizeof(PakHeaderFile)) {
     return false;
   }
 
   this->m_file = file;
   const std::uint8_t* bytes = file->Read(0, sizeof(PakHeaderFile));
+  if (!bytes) {
+    return false;
+  }
   // GLOBAL: gl_25504
   EncryptedName<14, 0x050505679903579BULL>& eventHorizon = OBFUSCATE_STRING("Event Horizon", 0x050505679903579BULL);
 
@@ -165,6 +151,9 @@ bool CGPak::Open(CPakFile* file) {
     }
 
     const PakHeaderFile* header = reinterpret_cast<const PakHeaderFile*>(bytes);
+    if (header->entryCount < 7 || header->seed > header->entryCount - 7) {
+      return false;
+    }
     this->m_version = header->version;
     this->m_entryCount = header->entryCount - header->seed - 7;
     this->m_tableOffset = static_cast<std::uint64_t>(header->tableOffset) + sizeof(PakHeaderFile);
@@ -286,9 +275,24 @@ bool CGPak::ReadTableV1() {
 // FUNCTION: fn_18134
 bool CGPak::ReadTableV2() {
   PakTableFile table;
-  std::memcpy(&table, this->m_file->Read(this->m_tableOffset, sizeof(table)), sizeof(table));
+  const auto size = this->m_file->GetSize();
+  if (this->m_tableOffset > size || size - this->m_tableOffset < sizeof(table)) {
+    return false;
+  }
+  const auto* header = this->m_file->Read(this->m_tableOffset, sizeof(table));
+  if (!header) {
+    return false;
+  }
+  std::memcpy(&table, header, sizeof(table));
+  if (table.compressedSize > size - this->m_tableOffset - sizeof(table) || table.originalSize > 128u * 1024 * 1024 ||
+      this->m_entryCount > table.originalSize / (sizeof(PakEntryFile) + 1)) {
+    return false;
+  }
   this->m_tableSize = table.compressedSize + sizeof(table);
   const std::uint8_t* source = this->m_file->Read(this->m_tableOffset + sizeof(table), table.compressedSize);
+  if (!source) {
+    return false;
+  }
   uLongf length = table.originalSize + 8;
   std::vector<std::uint8_t> decoded(length);
 
@@ -296,13 +300,19 @@ bool CGPak::ReadTableV2() {
     return false;
   }
 
-  const std::uint8_t* cursor = decoded.empty() ? nullptr : &decoded[0];
+  const std::uint8_t* cursor = decoded.data();
+  const std::uint8_t* end = cursor + length;
   this->m_entries.resize(this->m_entryCount);
   std::uint32_t maximum = 0;
 
   for (std::uint32_t i = 0; i < this->m_entryCount; ++i) {
     const char* name = reinterpret_cast<const char*>(cursor);
-    cursor += std::strlen(name);
+    const auto* terminator = static_cast<const std::uint8_t*>(std::memchr(cursor, 0, end - cursor));
+    if (!terminator || terminator - cursor >= sizeof(myGPack::PakName::m_name) ||
+        end - terminator - 1 < sizeof(PakEntryFile)) {
+      return false;
+    }
+    cursor = terminator;
     const PakEntryFile* fileEntry = reinterpret_cast<const PakEntryFile*>(cursor + 1);
     cursor += sizeof(PakEntryFile) + 1;
 

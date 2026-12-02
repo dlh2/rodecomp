@@ -604,7 +604,7 @@ namespace {
 
     if (g_session.IsPetEgg(std::atoi(item.itemId.c_str())) && item.damaged) {
       const int petEgg = std::atoi(g_session.LookupClientItemByIdentity(g_session.petEggIndex).itemId.c_str());
-      if (!g_petEvolutionMgr->IsAutoFeeding(petEgg) && g_session.m_petAutoFeed == true) {
+      if (g_petEvolutionMgr && g_session.m_petAutoFeed && !g_petEvolutionMgr->IsAutoFeeding(petEgg)) {
         g_session.SendPetAutoFeedOption(0);
       }
 

@@ -34,29 +34,31 @@ bool ResourceExists(const char* filename, bool looseOnly) {
 // OFFSET: 0x00AE9EE0
 // FUNCTION: fn_18113
 void* PakRegistry::ReadLooseResource(const char* filename, std::uint32_t* size) {
-  DWORD read;
+  *size = 0;
   HANDLE file = CreateFileA(filename, GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
-  if (file != INVALID_HANDLE_VALUE) {
-    LARGE_INTEGER fileSize;
-    GetFileSizeEx(file, &fileSize);
-    *size = fileSize.LowPart;
-    if (size > 0) {
-      void* data = VirtualAlloc(nullptr, *size, MEM_COMMIT, PAGE_READWRITE);
-      if (data) {
-        ReadFile(file, data, *size, &read, nullptr);
-        CloseHandle(file);
-
-        const char* extension = PathFindExtensionA(filename);
-        if (!extension || std::strcmp(extension, ".ebm") != 0) {
-          g_ggHashMgr->VerifyFile(filename);
-        }
-
-        return data;
-      }
-      VirtualFree(nullptr, 0, MEM_RELEASE);
-    }
-    CloseHandle(file);
+  if (file == INVALID_HANDLE_VALUE) {
+    return nullptr;
   }
 
-  return nullptr;
+  LARGE_INTEGER fileSize{};
+  if (!GetFileSizeEx(file, &fileSize) || fileSize.QuadPart <= 0 || fileSize.QuadPart > MAXDWORD) {
+    CloseHandle(file);
+    return nullptr;
+  }
+  void* data = VirtualAlloc(nullptr, fileSize.LowPart, MEM_COMMIT, PAGE_READWRITE);
+  DWORD read = 0;
+  const bool complete = data && ReadFile(file, data, fileSize.LowPart, &read, nullptr) && read == fileSize.LowPart;
+  CloseHandle(file);
+  if (!complete) {
+    if (data) {
+      VirtualFree(data, 0, MEM_RELEASE);
+    }
+    return nullptr;
+  }
+  *size = read;
+  const char* extension = PathFindExtensionA(filename);
+  if (g_ggHashMgr && (!extension || std::strcmp(extension, ".ebm") != 0)) {
+    g_ggHashMgr->VerifyFile(filename);
+  }
+  return data;
 }

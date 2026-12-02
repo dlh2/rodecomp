@@ -73,7 +73,9 @@
 #include "Contents/Map/MapInfoMgr.h"
 #include <timeapi.h>
 #include "File/File.h"
+#ifndef KOERO_LEGACY
 #include "Client/Stove/StoveMgr.h"
+#endif
 #include "Contents/Events/ShowRankingScheduler.h"
 #include "Render/Primitives/TextureQuad.h"
 #include "UI/Cooldowns/CooldownOwner.h"
@@ -5317,6 +5319,7 @@ int CGameMode::SendMsg(int event, int argument1, int argument2, int argument3, i
       GetRagConnection().Send(GetRagConnection().GetPacketSize(packet.packetType), &packet);
       return 0;
     }
+#ifndef KOERO_LEGACY
     case MM_STOVE_AUTHENTICATION: {
       if (g_stoveMgr->m_pendingOperation != STOVE_OPERATION_NONE) {
         return 0;
@@ -5332,6 +5335,7 @@ int CGameMode::SendMsg(int event, int argument1, int argument2, int argument3, i
       GetRagConnection().Send(GetRagConnection().GetPacketSize(packetId), packet);
       return 0;
     }
+#endif
     default:
       return CMode::SendMsg(event, argument1, argument2, argument3, 0);
   }
@@ -8712,6 +8716,7 @@ void CGameMode::Initialize(const char* name) {
     g_timeScheduler->AddSchedule(ping);
   }
 
+#ifndef KOERO_LEGACY
   if (g_session.AreInventoryCategoriesEmpty()) {
     if (g_launchPassCommandLine) {
       this->SendMsg(MM_STOVE_AUTHENTICATION, STOVE_OPERATION_UNKNOWN_1, 0, 0, 0);
@@ -8723,6 +8728,7 @@ void CGameMode::Initialize(const char* name) {
     }
   }
 
+#endif
   if (Replay::Instance().state == REPLAY_STATE_PLAYBACK_PAUSED) {
     Replay::Instance().speed = 1.0f;
     g_session.ReadReplayQuests(Replay::Instance().ReadSection(6));
@@ -9521,7 +9527,9 @@ int CGameMode::ProcessGroundClick(int result) {
 #include "Contents/Actors/ActorNameCard.h"
 #include "Contents/Async/AsyncWorkMgr.h"
 #include "Contents/Emblems/EmblemDataMgr.h"
+#ifndef KOERO_LEGACY
 #include "Client/Stove/StovePCSDK.h"
+#endif
 #include "Utility/Hash/GGHashMgr.h"
 #include "Contents/Actors/GroundScope.h"
 #include "Contents/Ground/GroundGeometry.h"
@@ -9640,11 +9648,15 @@ void CGameMode::Update() {
     }
 
     g_nProtectGameGuardMgr->Stop();
-    g_ggHashMgr->VerifyPendingFiles();
+    if (g_ggHashMgr) {
+      g_ggHashMgr->VerifyPendingFiles();
+    }
+#ifndef KOERO_LEGACY
     if (g_session.m_launchPassCommandLine) {
       g_stoveMgr->RunCallback();
     }
 
+#endif
     if (g_updateTick > 0) {
       this->SendSyncRequest(false);
       if (timeGetTime() > g_spriteAtlasClearTick) {

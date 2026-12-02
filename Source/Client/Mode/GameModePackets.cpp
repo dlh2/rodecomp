@@ -20,6 +20,10 @@
 #include "Network/Packets/NoticeEnums.h"
 #include "Network/Packets/ActorEntryPacket.h"
 #include "Network/Packets/PacketId.h"
+#ifdef KOERO_LEGACY
+#include "Network/Packets/KoeROWorldPackets.h"
+#include "UI/Text/KoeRONpcText.h"
+#endif
 #include "Resource/MSGSTRINGID.h"
 #include "UI/Chat/UINewChatWnd.h"
 #include "Resource/World/TerrainResource.h"
@@ -1961,7 +1965,11 @@ void CGameMode::ReceiveWindow17Entries(const unsigned char* packet) {
   g_windowMgr.CloseWindow(WID_CHOOSEWND);
   if (UIWindow* window = g_windowMgr.EnsureWindow(WID_CHOOSEWND)) {
     const int length = p->length - 9;
+#ifdef KOERO_LEGACY
+    const auto text = NormalizeKoeRONpcText(std::string_view(p->text, length));
+#else
     std::string text(p->text, length);
+#endif
     const std::vector<std::string> entries = Split(text, ":");
     for (const std::string& entry : entries) {
       if (!entry.empty()) {
@@ -9336,7 +9344,7 @@ namespace {
 
     if (g_session.IsPetEgg(std::atoi(item.itemId.c_str())) && item.damaged) {
       const int petEgg = std::atoi(g_session.LookupClientItemByIdentity(g_session.petEggIndex).itemId.c_str());
-      if (!g_petEvolutionMgr->IsAutoFeeding(petEgg) && g_session.m_petAutoFeed == true) {
+      if (g_petEvolutionMgr && g_session.m_petAutoFeed && !g_petEvolutionMgr->IsAutoFeeding(petEgg)) {
         g_session.SendPetAutoFeedOption(0);
       }
 
@@ -9506,7 +9514,7 @@ namespace {
 
     if (g_session.IsPetEgg(std::atoi(item.itemId.c_str())) && item.damaged) {
       const int petEgg = std::atoi(g_session.LookupClientItemByIdentity(g_session.petEggIndex).itemId.c_str());
-      if (!g_petEvolutionMgr->IsAutoFeeding(petEgg) && g_session.m_petAutoFeed == true) {
+      if (g_petEvolutionMgr && g_session.m_petAutoFeed && !g_petEvolutionMgr->IsAutoFeeding(petEgg)) {
         g_session.SendPetAutoFeedOption(0);
       }
 
@@ -14130,6 +14138,30 @@ void CGameMode::ReceiveActorTypedEntry(const unsigned char* data) {
 
   this->ApplyActorStatusEffects(packet->aid, packet->effectState, packet->level, packet->virtue);
 }
+
+#ifdef KOERO_LEGACY
+bool CGameMode::ReceiveKoeROStandEntry(const unsigned char* data) {
+  const std::span<const char, kKoeROStandEntryLength> classic(
+      reinterpret_cast<const char*>(data), kKoeROStandEntryLength);
+  auto normalized = MakeKoeROTypedStandEntry(classic);
+  static_assert(normalized.size() == sizeof(ActorTypedEntryPacket));
+  ActorTypedEntryPacket packet;
+  std::memcpy(&packet, normalized.data(), sizeof(packet));
+  int column, row, direction;
+  DecodePosDir(packet.posDir, &column, &row, &direction);
+  if (packet.aid == 0 || packet.aid == g_session.m_aid || packet.job < 0 ||
+      column >= this->scene->terrain->width || row >= this->scene->terrain->height || direction > 7) {
+    return false;
+  }
+  if (g_session.IsMonsterClass(packet.job)) {
+    packet.objectType = NPC_MOB_TYPE;
+  } else if (packet.job >= JT_WARPNPC && packet.job < JT_MON_BEGIN) {
+    packet.objectType = NPC_TYPE;
+  }
+  this->ReceiveActorTypedEntry(reinterpret_cast<const unsigned char*>(&packet));
+  return this->scene->GetGameActorByAID(packet.aid) != nullptr;
+}
+#endif
 
 // OFFSET: 0x00D39160
 // FUNCTION: fn_21770
@@ -23456,6 +23488,24 @@ static_assert(sizeof(PACKET_ZC_AUTOSPELLLIST) == 0x1E);
 #endif
 }
 
+#ifdef KOERO_LEGACY
+bool CGameMode::ReceiveKoeROPlayerMove(const unsigned char* data) {
+  PACKET_ZC_NOTIFY_PLAYERMOVE packet;
+  std::memcpy(&packet, data, sizeof(packet));
+  ActorMoveRoute path{};
+  path.tick = packet.moveStartTime;
+  DecodeSrcDst(packet.moveData, &path.srcX, &path.srcY, &path.dstX, &path.dstY, &path.subX, &path.subY);
+  const auto* terrain = this->scene->terrain;
+  if (!this->scene->player || g_session.m_moveSpeed <= 0 ||
+      !terrain->Walkable(path.srcX, path.srcY) || !terrain->Walkable(path.dstX, path.dstY)) {
+    return false;
+  }
+  g_session.SyncServerTime(path.tick);
+  this->scene->player->SendMsg(nullptr, AM_MOVE, reinterpret_cast<std::intptr_t>(&path), 0, 0, 0, 0, 0);
+  return true;
+}
+#endif
+
 // OFFSET: 0x00D08910
 // FUNCTION: fn_21595
 void CGameMode::ProcessIncomingPackets() {
@@ -23521,6 +23571,23 @@ void CGameMode::ProcessIncomingPackets() {
     }
 
     g_session.m_lastReceiveTick = timeGetTime();
+    #ifdef KOERO_LEGACY
+    switch (static_cast<short>(type)) {
+    case ID_ZC_PET_EVOLUTION_RESULT:
+    case ID_ZC_ALL_ACH_LIST:
+    case ID_ZC_ACH_UPDATE:
+    case ID_ZC_REQ_ACH_REWARD_ACK:
+    case ID_ZC_ACK_CHECK_ATTENDANCE:
+    case ID_ZC_ACK_PRIVATE_AIRPLANE_CALL:
+    case ID_ZC_MAPMOVE_PRIVATE_AIRPLANE:
+    case ID_ZC_SERVERMOVE_PRIVATE_AIRPLANE:
+    case ID_ZC_SERVERMOVE_PRIVATE_AIRPLANE_DOMAIN:
+    case ID_ZC_ACK_PRIVATE_AIRPLANE_MAPCHECK:
+      continue;
+    default:
+      break;
+    }
+#endif
     switch (static_cast<short>(type)) {
     case ID_ZC_NOTIFY_INITCHAR:
     case ID_ZC_NOTIFY_UPDATECHAR:
@@ -28975,9 +29042,11 @@ void CGameMode::ProcessIncomingPackets() {
     case ID_ZC_MESSAGE_BOX:
       this->ReceiveMessageBox(g_gameModePacketBuffer);
       break;
+#ifndef KOERO_LEGACY
     case ID_ZC_STOVE_PURCHASE_RESULT:
       this->ReceiveStovePurchaseResult(g_gameModePacketBuffer);
       break;
+#endif
     case ID_ZC_ACK_DEBUFF_REMOVE:
       this->ReceiveDebuffRemovalResult(g_gameModePacketBuffer);
       break;

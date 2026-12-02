@@ -2,6 +2,7 @@
 #define RAGNAROK_SOURCE_CLIENT_MODE_CLOGINMODE_H
 
 #include "Client/Mode/CMode.h"
+#include "Network/Packets/LoginPacketTypes.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -22,12 +23,10 @@ struct MapStatePacket;
 struct LoginErrorPacket;
 struct LoginErrorDetailPacket;
 struct CharacterPagePacket;
-struct RefuseLoginPacket;
 struct NotifyZoneServerPacket;
 struct NotifyZoneServer2Packet;
 struct PasswordModePacket;
 struct AcceptEnterPositionPacket;
-struct AcceptLoginPacket;
 struct ConnectionEndpoint;
 
 enum CharacterRenameResult : int {
@@ -271,22 +270,6 @@ struct MapStateEntry {
   /* 0004 */ MapStateData data;
 };
 
-struct ServerAddress {
-  /* 0000 */ std::uint32_t ip;
-  /* 0004 */ std::int16_t port;
-  /* 0006 */ char name[20];
-  /* 001A */ std::uint16_t userCount;
-  /* 001C */ std::int16_t state;
-  /* 001E */ std::int16_t property;
-};
-
-struct ServerAddress2 {
-  /* 0000 */ ServerAddress address;
-  /* 0020 */ char domain[128];
-};
-
-static_assert(sizeof(ServerAddress) == 0x20);
-static_assert(sizeof(ServerAddress2) == 0xA0);
 
 class CLoginMode : public CMode {
 public:
@@ -294,6 +277,11 @@ public:
   virtual ~CLoginMode();
   void SubD97780(int value);
   void SendKeepalive();
+#ifdef KOERO_LEGACY
+  void FinishKoeROConnection(int nextState);
+  void PollKoeROCharacterServer(bool connected);
+  void PollKoeROMapServer(bool connected);
+#endif
   void SendExecutableDigest();
   /* 0058 */ int charParams[6];
   /* 0070 */ int characterParameter7;

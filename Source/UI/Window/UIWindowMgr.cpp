@@ -4744,6 +4744,12 @@ fail:
 // OFFSET: 0x00A978D0
 // FUNCTION: fn_17207
 UIWindow* UIWindowMgr::EnsureWindow(int id) {
+#ifdef KOERO_LEGACY
+  if (id == WID_PETEVOLUTIONWND || id == WID_ACHIEVEMENTWND ||
+      id == WID_ACHTRACINGWND || id == WID_CHECKATTENDANCEWND || id == WID_CHANGEMATERIALWND) {
+    return nullptr;
+  }
+#endif
   const auto higherLayer = [](const UIWindow* left, const UIWindow* right) {
     return static_cast<int>(left->renderLayer) > static_cast<int>(right->renderLayer);
   };

@@ -131,6 +131,10 @@ void UIMenuIconWnd::OnCreate(int width, int height) {
     case MENUICON_BATTLE:
     case ID_SELECT_PARTY_LISTING:
     case ID_NO_DEFAULT_PUSH:
+#ifdef KOERO_LEGACY
+    case MENUICON_ACHIEVEMENT:
+    case MENUICON_ATTENDANCE:
+#endif
       continue;
     }
 
@@ -470,6 +474,7 @@ int UIMenuIconWnd::SendMsg(UIWindow* sender, int message, std::intptr_t argument
         g_modeMgr.GetGameMode()->SendMsg(MM_REQUEST_CASH_SHOP, 0, 0, 0, 0);
         break;
       case MENUICON_ATTENDANCE:
+#ifndef KOERO_LEGACY
         if (g_windowMgr.LookupWindow(WID_CHECKATTENDANCEWND)) {
           g_windowMgr.CloseWindow(WID_CHECKATTENDANCEWND);
         } else {
@@ -478,6 +483,7 @@ int UIMenuIconWnd::SendMsg(UIWindow* sender, int message, std::intptr_t argument
           packet.type = CZ_UI_OPEN_ATTENDANCE;
           GetRagConnection().Send(GetRagConnection().GetPacketSize(packet.id), &packet);
         }
+#endif
         break;
       case ID_TOGGLE_PARTY_BOARD:
         this->ToggleWindow(WID_ADVENPARTYBOARDWND);

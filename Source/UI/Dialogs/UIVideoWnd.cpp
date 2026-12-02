@@ -132,7 +132,7 @@ int UIVideoWnd::SendMsg(
     }
     break;
   case UM_SET_VIDEO_VOLUME:
-    BinkSetVolume(this->m_movie->Handle(), 0, argument1 << 8);
+    this->m_movie->SetVolume(argument1 << 8);
     if (argument2 == 0) {
       this->m_savedVolume = g_soundMgr->Volume();
       g_soundMgr->SetVolume(0);

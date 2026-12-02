@@ -3250,6 +3250,9 @@ int UINavigationV4Wnd::SendMsg(UIWindow* sender, int message, std::intptr_t argu
       }
       break;
     case NAVI_BUTTON_PRIVATE_AIRPLANE:
+      if (!g_privateAirplaneItems) {
+        break;
+      }
       if (!g_windowMgr.LookupWindow(WID_WAITWND)) {
         UIPrivateAirplaneWnd* window = new UIPrivateAirplaneWnd();
         window->SetSize(0xD0, 0x6E);
@@ -3966,6 +3969,9 @@ void UINavigationV4Wnd::SetRoadIcon(int slot) {
 // OFFSET: 0x005C5E50
 // FUNCTION: fn_03583
 void UIPrivateAirplaneWnd::OnCreate(int, int) {
+  if (!g_privateAirplaneItems) {
+    return;
+  }
   this->AddBaseButton();
   this->AddCloseButton("", 0);
 

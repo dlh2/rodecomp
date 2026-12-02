@@ -462,12 +462,16 @@ const std::uint32_t* SpriteLayerRenderer::GetPalette(int layer, CSprRes* sprite,
   switch (layer) {
     case SPRITE_LAYER_BODY:
       if (static_cast<int>(this->pc->render.bodyPalette) > 0) {
-        return static_cast<CPaletteRes*>(ResourceMgr::Instance().Load(this->pc->render.name))->palette;
+        if (auto* palette = static_cast<CPaletteRes*>(ResourceMgr::Instance().Load(this->pc->render.name))) {
+          return palette->palette;
+        }
       }
       break;
     case SPRITE_LAYER_HEAD:
       if (this->pc->headPalette > 0) {
-        return static_cast<CPaletteRes*>(ResourceMgr::Instance().Load(this->pc->headPaletteName))->palette;
+        if (auto* palette = static_cast<CPaletteRes*>(ResourceMgr::Instance().Load(this->pc->headPaletteName))) {
+          return palette->palette;
+        }
       }
       break;
   }

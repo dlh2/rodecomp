@@ -30,6 +30,9 @@ bool JobTitleLess::operator()(int left, int right) const {
 // OFFSET: 0x00E064C0
 // FUNCTION: fn_23736
 int CSession::AddAchievementJobTitle(int id) {
+  if (!g_achievementMgr) {
+    return -1;
+  }
   int value = g_achievementMgr->GetRewardTitleId(id);
   if (value == -1) {
     return -1;
@@ -65,6 +68,9 @@ static SessionRecord6144* FindOrRegisterAchievement(std::map<int, SessionRecord6
 // OFFSET: 0x00E06580
 // FUNCTION: fn_23737
 bool CSession::ToggleTrackedAchievement(int id) {
+  if (!g_achievementMgr) {
+    return false;
+  }
   auto found = std::find_if(this->trackedAchievements.begin(), this->trackedAchievements.end(), [id](SessionRecord6178 record) { return id == record.id; });
 
   SessionRecord6144* progress = FindOrRegisterAchievement(this->achievements, id);

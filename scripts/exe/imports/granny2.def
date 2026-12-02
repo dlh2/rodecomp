@@ -5,6 +5,7 @@ EXPORTS
   GrannyRGBA8888PixelFormat DATA
   GrannyBuildWorldPose@24 EXPORTAS _GrannyBuildWorldPose@24
   GrannyControlModelsNext@4 EXPORTAS _GrannyControlModelsNext@4
+  GrannyGetWorldPoseComposite4x4Array@4 EXPORTAS _GrannyGetWorldPoseComposite4x4Array@4
   GrannyCopyMeshIndices@12 EXPORTAS _GrannyCopyMeshIndices@12
   GrannyCopyMeshVertices@12 EXPORTAS _GrannyCopyMeshVertices@12
   GrannyCopyTextureImage@32 EXPORTAS _GrannyCopyTextureImage@32

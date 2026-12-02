@@ -294,6 +294,24 @@ void __stdcall Nullsub436() {
 // FUNCTION: fn_20405
 // VIRTUALIZED: emulated 0x02866FB6
 bool CConnection::Send(int bytes, const void* data) {
+#ifdef KOERO_LEGACY
+  std::int16_t id = 0;
+  if (bytes < sizeof(id) || !data) {
+    return false;
+  }
+  std::memcpy(&id, data, sizeof(id));
+  switch (id) {
+  case ID_CZ_PET_EVOLUTION:
+  case ID_CZ_REQ_ACH_REWARD:
+  case ID_CZ_REQ_CHECK_ATTENDANCE:
+  case ID_CZ_REQ_PRIVATE_AIRPLANE_CALL:
+  case ID_CZ_REQ_PRIVATE_AIRPLANE_MAPCHECK:
+  case ID_CZ_REQ_ACTIVATE_PERIOD_PRIVATE_AIRPLANE_CALL:
+    return false;
+  default:
+    break;
+  }
+#endif
   if (static_cast<CRagConnection*>(this)->m_replayMode) {
     return true;
   }
@@ -305,14 +323,27 @@ bool CConnection::Send(int bytes, const void* data) {
     return true;
   }
 
+  this->QueuePacket(bytes, data);
+  return true;
+}
+
+#ifdef KOERO_LEGACY
+bool CConnection::SendTraditional(int bytes, const void* data) {
+  if (this->m_socket == INVALID_SOCKET) {
+    return false;
+  }
+  g_session.m_lastSendTick = timeGetTime();
+  return this->QueuePacket(bytes, data);
+}
+#endif
+
+bool CConnection::QueuePacket(int bytes, const void* data) {
   if (this->m_deferred) {
     this->m_pending.InsertData(bytes, data);
     return true;
   }
-
   this->m_output.InsertData(bytes, data);
-  this->Flush();
-  return true;
+  return this->Flush();
 }
 
 // OFFSET: 0x00C7CC90

@@ -156,7 +156,11 @@ __declspec(dllimport) granny_system_clock WINAPI GrannyGetSystemSeconds();
 __declspec(dllimport) float WINAPI GrannyGetSecondsElapsed(const granny_system_clock* start, const granny_system_clock* end);
 __declspec(dllimport) float WINAPI GrannyGetControlDurationLeft(granny_control* control);
 __declspec(dllimport) void WINAPI GrannyFreeWorldPose(granny_world_pose* pose);
+#ifdef KOERO_LEGACY
+__declspec(dllimport) const float* WINAPI GrannyGetWorldPoseComposite4x4Array(const granny_world_pose* pose);
+#else
 __declspec(dllimport) const float* WINAPI GrannyControlModelsNext(const granny_world_pose* pose);
+#endif
 __declspec(dllimport) const std::int32_t* WINAPI GrannyGetMeshBindingToBoneIndices(const granny_mesh_binding* binding);
 __declspec(dllimport) const granny_tri_material_group* WINAPI GrannyGetMeshTriangleGroups(const granny_mesh* mesh);
 __declspec(dllimport) const float* WINAPI GrannyGetWorldPoseComposite4x4(const granny_world_pose* pose, std::int32_t bone);

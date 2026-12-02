@@ -1012,7 +1012,11 @@ const void* C3dGrannyModelRes::GetMeshRenderData(
     pose = model->worldPose;
   }
 
+#ifdef KOERO_LEGACY
+  const float* matrices = GrannyGetWorldPoseComposite4x4Array(pose);
+#else
   const float* matrices = GrannyControlModelsNext(pose);
+#endif
   GrannyMeshEntry* meshes = model->meshes;
   const std::int32_t* boneIndices = GrannyGetMeshBindingToBoneIndices(meshes[mesh].binding);
   const std::int32_t vertexCount = GrannyGetMeshVertexCount(meshes[mesh].mesh);

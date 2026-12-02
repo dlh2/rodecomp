@@ -1,0 +1,7 @@
+; KoeRO2.exe import thunks at 0x64729c, 0x6472a2, 0x6472a8, and 0x647296.
+LIBRARY ijl15.dll
+EXPORTS
+  ijlInit@4 @2 NONAME
+  ijlFree@4 @3 NONAME
+  ijlRead@8 @4 NONAME
+  ijlWrite@8 @5 NONAME

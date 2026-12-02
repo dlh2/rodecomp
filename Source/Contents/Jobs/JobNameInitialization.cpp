@@ -6,6 +6,26 @@
 #include <cstring>
 #include <list>
 
+#ifdef KOERO_LEGACY
+#include "Client/Application/KoeRODiagnostics.h"
+#include "Contents/Jobs/KoeROJobNames.h"
+#include "File/File.h"
+
+namespace {
+std::vector<char> ReadKoeROJobResource(const char* path) {
+  CFile file;
+  if (!file.Open(path, 0, true, false) || file.GetSize() == 0 || file.GetSize() > 1024 * 1024) {
+    return {};
+  }
+  std::vector<char> bytes(file.GetSize());
+  if (!file.Read(bytes.data(), static_cast<unsigned int>(bytes.size()))) {
+    return {};
+  }
+  return bytes;
+}
+}
+#endif
+
 // OFFSET: 0x00DE67E0
 // FUNCTION: fn_23495
 void CSession::InitJobNameTable() {
@@ -57,6 +77,25 @@ void CSession::InitJobNameTable() {
   for (int id = JT_EXTENDED_JOB_NAME_START; id < JT_EXTENDED_JOB_NAME_END; ++id) {
     g_session.m_hotkeyScript->Call("ReqJobName", "d>s", id, &this->m_jobNameTable[id]);
   }
+#ifdef KOERO_LEGACY
+  const auto identityBytes = ReadKoeROJobResource("Lua Files\\DataInfo\\NPCIdentity.lub");
+  const auto nameBytes = ReadKoeROJobResource("Lua Files\\DataInfo\\jobName.lub");
+  KoeROJobNames::Identities identities;
+  KoeROJobNames::Names names;
+  if (KoeROJobNames::ReadTable(identityBytes, identities, nullptr) &&
+      KoeROJobNames::ReadTable(nameBytes, identities, &names) && !names.empty()) {
+    static KoeROJobNames::Names legacyNames;
+    legacyNames = std::move(names);
+    for (const auto& [job, name] : legacyNames) {
+      if (static_cast<std::size_t>(job) < this->m_jobNameTable.size()) {
+        this->m_jobNameTable[job] = name.c_str();
+      }
+    }
+    LogKoeROPhase("legacy-actor-sprite-names-loaded");
+  } else {
+    LogKoeROPhase("legacy-actor-sprite-names-unavailable");
+  }
+#endif
 
   this->m_jobNameTable[JT_MER_LIF + 0] = "LIF";
   this->m_jobNameTable[JT_MER_LIF + 1] = "AMISTR";

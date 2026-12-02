@@ -704,7 +704,9 @@ public:
   void ReceiveSpriteChange2(const unsigned char* data);
   void ReceiveSpriteChange2Mirrored(const unsigned char* packet);
   void ReceiveMapProperty(const unsigned char* data);
+#ifndef KOERO_LEGACY
   void ReceiveStovePurchaseResult(const unsigned char* data);
+#endif
   void ReceiveOngoingQuestList(const unsigned char* data);
   void ReceiveOngoingQuestList2(const unsigned char* data);
   void ReceiveShopItemListPacket(const unsigned char* data);
@@ -1001,6 +1003,10 @@ public:
   void ReceiveActorStandEntry(const unsigned char* data);
   void ReceiveActorStandEntryFont(const unsigned char* data);
   void ReceiveActorTypedEntry(const unsigned char* data);
+#ifdef KOERO_LEGACY
+  bool ReceiveKoeROStandEntry(const unsigned char* data);
+  bool ReceiveKoeROPlayerMove(const unsigned char* data);
+#endif
   void ReceiveNpcStandEntry(const unsigned char* data);
   void ReceiveActorMoveEntry(const unsigned char* data);
   void ReceiveActorMoveEntryBody(const unsigned char* data);

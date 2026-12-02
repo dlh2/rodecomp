@@ -13,16 +13,24 @@
 #include "Client/Application/ApplicationMessages.h"
 #include "Client/Application/ApplicationWindow.h"
 #include "Client/Application/Launcher.h"
+#ifdef KOERO_LEGACY
+#include "Client/Application/KoeRODiagnostics.h"
+#include "Network/Packets/KoeROLoginRefusal.h"
+#endif
 #include "Archive/PakRegistry.h"
 #include "Client/Input/Mouse.h"
+#ifndef KOERO_LEGACY
 #include "Client/Stove/StoveMgr.h"
+#endif
 #include "Client/Application/ErrorDialog.h"
 #include "Client/Mode/ModeMgr.h"
 #include "Client/Session/Session.h"
 #include "Client/Replay/Replay.h"
 #include "Client/Application/Timer.h"
 #include "Client/Input/InputCharset.h"
+#ifndef KOERO_LEGACY
 #include "Client/Stove/StovePCSDK.h"
+#endif
 #include "Contents/Async/AsyncWorkMgr.h"
 #include "Contents/Configuration/ServiceConfiguration.h"
 #include "Contents/Configuration/ServiceOptions.h"
@@ -91,6 +99,7 @@
 #include "UI/Login/UISecondPasswordEditWnd.h"
 #include <algorithm>
 #include <array>
+#include <type_traits>
 #include <chrono>
 #include <cmath>
 #include <cstddef>
@@ -198,24 +207,6 @@ struct CharacterPagePacket {
   /* 0000 */ std::int16_t id;
   /* 0002 */ std::int16_t length;
   /* 0004 */ CharacterInfo characters[1];
-};
-
-struct RefuseLoginPacket {
-  /* 0000 */ std::int16_t id;
-  /* 0002 */ unsigned char result;
-  /* 0003 */ char blockDate[20];
-};
-
-struct AcceptLoginPacket {
-  /* 0000 */ std::int16_t id;
-  /* 0002 */ std::uint16_t length;
-  /* 0004 */ int authCode;
-  /* 0008 */ std::uint32_t aid;
-  /* 000C */ int userLevel;
-  /* 0010 */ std::uint32_t lastLoginIp;
-  /* 0014 */ char lastLoginTime[26];
-  /* 002E */ unsigned char sex;
-  /* 002F */ unsigned char body[1];
 };
 
 struct ResultPacket {
@@ -952,12 +943,19 @@ void CLoginMode::OnUpdateEx(int value) {
     if (this->running == 0 || g_modalImmediate != 0) {
       return;
     }
+#ifndef KOERO_LEGACY
   } else {
     GetRagConnection().UpdateStatus();
+#endif
   }
 
   PumpApplicationMessages();
   this->PollNetworkStatus();
+#ifdef KOERO_LEGACY
+  if (!this->running) {
+    return;
+  }
+#endif
   this->SendKeepalive();
   g_mouse.Update();
   g_windowMgr.ProcessMouse();
@@ -1006,6 +1004,18 @@ void CLoginMode::OnUpdateEx(int value) {
 // OFFSET: 0x00D97780
 // FUNCTION: fn_22302
 void CLoginMode::SubD97780(int value) {
+#ifdef KOERO_LEGACY
+  const bool characterServer = value == LOGIN_STATE_CONNECT_CHARACTER_SERVER;
+  const bool selectCharacter = value == LOGIN_STATE_REQUEST_SELECT_CHARACTER;
+  const bool mapServer = value == LOGIN_STATE_CONNECT_ZONE_SERVER;
+  if ((value == LOGIN_STATE_CONNECT_ACCOUNT_SERVER || characterServer || selectCharacter || mapServer) && this->connectionReady &&
+      timeGetTime() - static_cast<DWORD>(this->otpStarted) > (characterServer ? 80000u : 15000u)) {
+    const char* phase = selectCharacter ? "character-selection-timeout" : characterServer ? "character-response-timeout" : "login-response-timeout";
+    LogKoeROPhase(mapServer ? "map-response-timeout" : phase);
+    this->FinishKoeROConnection(value == LOGIN_STATE_CONNECT_ACCOUNT_SERVER ? LOGIN_STATE_LOGIN : LOGIN_STATE_SELECT_SERVER);
+    ShowErrorDialog("The KoeRO server did not respond in time.", MB_OK);
+  }
+#else
   const int timeout = g_serviceType == ServiceThai || g_serviceType == ServicePhilippine ? 0x1D4C0 : 0x3A98;
 
   switch (value) {
@@ -1087,6 +1097,7 @@ void CLoginMode::SubD97780(int value) {
   default:
     break;
   }
+#endif
 }
 
 // OFFSET: 0x00D97B20
@@ -1099,6 +1110,11 @@ void CLoginMode::SubD97B20(int) {
 void CLoginMode::Update() {
   PumpApplicationMessages();
   this->PollNetworkStatus();
+#ifdef KOERO_LEGACY
+  if (!this->running) {
+    return;
+  }
+#endif
   this->SendKeepalive();
   g_mouse.Update();
   g_windowMgr.ProcessMouse();
@@ -1110,11 +1126,15 @@ void CLoginMode::Update() {
 
   g_timeScheduler->Process();
   g_asyncWorkMgr->Update(1000);
-  g_ggHashMgr->VerifyPendingFiles();
+  if (g_ggHashMgr) {
+    g_ggHashMgr->VerifyPendingFiles();
+  }
+#ifndef KOERO_LEGACY
   if (g_launchPassCommandLine) {
     g_stoveMgr->RunCallback();
   }
 
+#endif
   if (g_restoreSurfaces != 0) {
     g_restoreSurfaces = 0;
     GetRenderSystemHolder()->TestDevice();
@@ -2013,6 +2033,7 @@ void CLoginMode::ShowLoginError(int code, int argument) {
     message = LookupMessage(MSI_WITHDREW_USERS);
     break;
   case REFUSE_SSO_AUTH_INVALID_USER:
+#ifndef KOERO_LEGACY
     if (g_launchPassCommandLine) {
       std::string url;
       if (g_stoveMgr->m_environment == 1) {
@@ -2026,6 +2047,7 @@ void CLoginMode::ShowLoginError(int code, int argument) {
       g_modeMgr.Quit();
       return;
     }
+#endif
     message = LookupMessage(MSI_REFUSE_SSO_AUTH_INVALID_USER);
     break;
   case REFUSE_SSO_AUTH_INVALID_AGE:
@@ -2291,9 +2313,271 @@ void CLoginMode::ReceiveAcceptLogin(const AcceptLoginPacket* packet, int version
 
 void IgnoreRemovedPacket(const unsigned char* packet);
 
+#ifdef KOERO_LEGACY
+void CLoginMode::FinishKoeROConnection(int nextState) {
+  GetRagConnection().Close();
+  GetRagConnection().ResetQueue();
+  this->connectionReady = false;
+  g_charServerAccountIdPending = 0;
+  this->pendingCursorType = nextState;
+  g_windowMgr.CloseWindow(WID_WAITWND);
+  this->waitWnd = nullptr;
+}
+
+void CLoginMode::PollKoeROCharacterServer(bool connected) {
+  auto& connection = GetRagConnection();
+  const char* error = "Unexpected character server response. See KoeRO-startup.log.";
+  if (g_charServerAccountIdPending) {
+    std::uint32_t accountId;
+    if (connection.Read(&accountId, sizeof(accountId), 1)) {
+      if (accountId != g_session.m_aid) {
+        LogKoeROPhase("character-account-mismatch");
+        this->FinishKoeROConnection(LOGIN_STATE_SELECT_SERVER);
+        ShowErrorDialog("The character server returned an unexpected account identifier.", MB_OK);
+        return;
+      }
+      g_charServerAccountIdPending = 0;
+      LogKoeROPhase("character-account-confirmed");
+    } else if (connected) {
+      return;
+    } else {
+      LogKoeROPhase("character-account-prefix-incomplete");
+      this->FinishKoeROConnection(LOGIN_STATE_SELECT_SERVER);
+      ShowErrorDialog("The character server closed the connection.", MB_OK);
+      return;
+    }
+  }
+
+  auto& input = connection.Input();
+  const std::span<const char> bytes(input.Data(), static_cast<std::size_t>(input.GetSize()));
+  const auto reply = InspectKoeROCharacterReply(bytes, std::size(this->characters));
+  if (reply.status == KoeROReplyStatus::Pending && connected) {
+    return;
+  }
+
+  if (reply.status == KoeROReplyStatus::Ready && reply.id == ID_HC_BLOCK_CHARACTER && connected) {
+    static_assert(sizeof(BlockedCharacter) == kKoeROBlockedCharacterRecordSize);
+    static_assert(std::extent_v<decltype(CSession::m_blockedCharacters)> == std::extent_v<decltype(CLoginMode::characters)>);
+    const auto records = bytes.first(reply.length).subspan(kKoeROBlockedCharacterHeaderSize);
+    std::memcpy(g_session.m_blockedCharacters, records.data(), records.size());
+    g_session.blockedCharacterCount = static_cast<int>(records.size() / sizeof(BlockedCharacter));
+    input.RemoveData(reply.length);
+    LogKoeROPhase("character-block-list-received", reply.id, reply.length);
+    return;
+  }
+
+  if (reply.status == KoeROReplyStatus::Ready && reply.id == ID_HC_ACCEPT_ENTER && this->cursorType == LOGIN_STATE_CONNECT_CHARACTER_SERVER && connected) {
+    KoeROCharacterRecord records[std::extent_v<decltype(this->characters)>];
+    const int count = DecodeKoeROCharacterList(bytes.first(reply.length), records);
+    if (count >= 0) {
+      this->characterCount = count;
+      for (int i = 0; i < count; ++i) {
+        const auto& record = records[i];
+        auto& character = this->characters[i];
+        character = {};
+        character.gid = record.gid;
+        character.speed = record.speed;
+        character.job = record.job;
+        character.head = record.head;
+        character.headPalette = record.headPalette;
+        character.level = static_cast<std::int16_t>(record.level);
+        std::memcpy(character.name, record.name, sizeof(record.name));
+        std::memcpy(character.stats, record.stats, sizeof(record.stats));
+        character.slot = static_cast<unsigned char>(record.slot);
+      }
+      input.RemoveData(reply.length);
+      g_session.characterSlotState = count;
+      this->nextKeepaliveTime = timeGetTime() + 12000;
+      this->pendingCursorType = LOGIN_STATE_SELECT_CHARACTER;
+      g_windowMgr.CloseWindow(WID_WAITWND);
+      this->waitWnd = nullptr;
+      LogKoeROPhase(count > 0 ? "character-list-accepted" : "character-list-empty", reply.id, reply.length);
+      return;
+    }
+    LogKoeROPhase("character-list-invalid-slot", reply.id);
+    error = "The character list contains an invalid or repeated slot.";
+  } else if (reply.status == KoeROReplyStatus::Ready && reply.id == ID_HC_NOTIFY_ZONESVR && this->cursorType == LOGIN_STATE_REQUEST_SELECT_CHARACTER) {
+    KoeROZoneNoticePacket packet;
+    std::memcpy(&packet, bytes.data(), sizeof(packet));
+    if (packet.gid == g_session.m_gid) {
+      LogKoeROPhase("character-map-server-assigned", reply.id, reply.length);
+      if (packet.ip && packet.ip != INADDR_NONE && packet.port) {
+        g_zoneServerEndpoint = {};
+        in_addr address{};
+        address.s_addr = packet.ip;
+        strcpy_s(g_zoneServerEndpoint.address, sizeof(g_zoneServerEndpoint.address), inet_ntoa(address));
+        g_zoneServerEndpoint.port = packet.port;
+        const auto mapName = KoeROMapBaseName(packet.mapName);
+        g_session.SetNavigationPlayerMap(mapName.empty() ? nullptr : std::string(mapName).c_str());
+        if (mapName.empty()) {
+          LogKoeROPhase("map-resource-name-invalid");
+        }
+        this->FinishKoeROConnection(LOGIN_STATE_CONNECT_ZONE_SERVER);
+        return;
+      }
+      LogKoeROPhase("map-endpoint-invalid");
+      error = "The character server returned an invalid map server address.";
+    } else {
+      LogKoeROPhase("character-map-id-mismatch", reply.id);
+      error = "The map assignment is for a different character.";
+    }
+  } else if (reply.status == KoeROReplyStatus::Ready && reply.id == ID_HC_REFUSE_ENTER) {
+    LogKoeROPhase("character-server-refused", reply.id);
+    error = "The KoeRO character server refused this request.";
+  } else if (reply.status == KoeROReplyStatus::Invalid) {
+    LogKoeROPhase("character-response-invalid-length", reply.id, reply.length);
+  } else if (!connected && (reply.status == KoeROReplyStatus::Pending || reply.id == ID_HC_ACCEPT_ENTER || reply.id == ID_HC_BLOCK_CHARACTER)) {
+    LogKoeROPhase("character-connection-closed");
+    error = "The character server closed the connection.";
+  } else {
+    LogKoeROPhase("character-response-unexpected", reply.id);
+  }
+  this->FinishKoeROConnection(LOGIN_STATE_SELECT_SERVER);
+  ShowErrorDialog(error, MB_OK);
+}
+
+void CLoginMode::PollKoeROMapServer(bool connected) {
+  auto& input = GetRagConnection().Input();
+  if (g_charServerAccountIdPending) {
+    std::uint32_t accountId;
+    if (input.PeekData(sizeof(accountId), &accountId)) {
+      if (accountId != g_session.m_aid) {
+        LogKoeROPhase("map-account-mismatch");
+        this->FinishKoeROConnection(LOGIN_STATE_SELECT_SERVER);
+        ShowErrorDialog("The map server returned an unexpected account identifier.", MB_OK);
+        return;
+      }
+      input.RemoveData(sizeof(accountId));
+      g_charServerAccountIdPending = 0;
+      LogKoeROPhase("map-account-confirmed");
+    } else if (connected) {
+      return;
+    }
+  }
+
+  const std::span<const char> bytes(input.Data(), static_cast<std::size_t>(input.GetSize()));
+  const auto reply = InspectKoeROMapReply(bytes);
+  if (reply.status == KoeROReplyStatus::Pending && connected) {
+    return;
+  }
+
+  if (reply.status == KoeROReplyStatus::Ready && reply.id == ID_ZC_ACCEPT_ENTER && !g_charServerAccountIdPending) {
+    KoeROMapAcceptPacket packet;
+    std::memcpy(&packet, bytes.data(), sizeof(packet));
+    const auto spawn = DecodeKoeROMapSpawn(packet);
+    g_session.SetServerTime(packet.serverTime);
+    g_session.SetPlayerPosition(spawn.x, spawn.y, spawn.direction);
+    LogKoeROPhase("map-entry-accepted", reply.id, reply.length);
+    if (ProbeKoeROMapResources(g_session.m_navigationPlayerMap)) {
+      input.RemoveData(reply.length);
+      this->connectionReady = false;
+      if (!connected) {
+        GetRagConnection().ResetQueue();
+      }
+      g_windowMgr.CloseWindow(WID_WAITWND);
+      this->waitWnd = nullptr;
+      LogKoeROPhase(connected ? "map-session-handoff" : "map-session-closed-before-world");
+      const auto mapFile = std::string(g_session.m_navigationPlayerMap) + ".rsw";
+      g_modeMgr.Switch(MT_GAME, mapFile.c_str());
+    } else {
+      this->FinishKoeROConnection(LOGIN_STATE_SELECT_SERVER);
+      ShowErrorDialog("Unable to load the assigned map. See KoeRO-startup.log.", MB_OK);
+    }
+    return;
+  }
+
+  const char* error = "Unexpected map server response. See KoeRO-startup.log.";
+  if (reply.status == KoeROReplyStatus::Ready) {
+    LogKoeROPhase("map-entry-refused", reply.id, reply.length);
+    error = "The map server refused this request.";
+  } else if (reply.status == KoeROReplyStatus::Pending) {
+    LogKoeROPhase("map-connection-closed");
+    error = "The map server closed the connection.";
+  } else {
+    LogKoeROPhase("map-response-unsupported", reply.id);
+  }
+  this->FinishKoeROConnection(LOGIN_STATE_SELECT_SERVER);
+  ShowErrorDialog(error, MB_OK);
+}
+#endif
+
 // OFFSET: 0x00D98470
 // FUNCTION: fn_22309
 void CLoginMode::PollNetworkStatus() {
+#ifdef KOERO_LEGACY
+  if (!this->running) {
+    return;
+  }
+  auto& connection = GetRagConnection();
+  const bool characterServer = this->cursorType == LOGIN_STATE_CONNECT_CHARACTER_SERVER ||
+                               this->cursorType == LOGIN_STATE_SELECT_CHARACTER ||
+                               this->cursorType == LOGIN_STATE_REQUEST_SELECT_CHARACTER;
+  const bool mapServer = this->cursorType == LOGIN_STATE_CONNECT_ZONE_SERVER;
+  if (connection.NativeSocket() == INVALID_SOCKET) {
+    if (this->connectionReady && this->pendingCursorType == -1) {
+      if (characterServer) {
+        this->PollKoeROCharacterServer(false);
+      } else if (mapServer) {
+        this->PollKoeROMapServer(false);
+      }
+    }
+    return;
+  }
+  const bool connected = connection.Update();
+  if (mapServer) {
+    this->PollKoeROMapServer(connected);
+    return;
+  }
+  if (characterServer) {
+    this->PollKoeROCharacterServer(connected);
+    return;
+  }
+
+  auto& input = connection.Input();
+  const std::span<const char> bytes(input.Data(), static_cast<std::size_t>(input.GetSize()));
+  const auto reply = InspectKoeROAccountReply(bytes, std::size(this->serverList));
+  if (reply.status == KoeROReplyStatus::Pending && connected) {
+    return;
+  }
+  const char* error = "Unexpected KoeRO login reply. See KoeRO-startup.log.";
+  if (reply.status == KoeROReplyStatus::Ready && reply.id == ID_AC_ACCEPT_LOGIN) {
+    AcceptLoginPacket packet{};
+    this->serverCount = DecodeKoeROAcceptLogin(bytes.first(reply.length), packet, this->serverList);
+    if (this->serverCount > 0) {
+      g_session.m_loginAcceptTime = timeGetTime();
+      g_session.m_aid = packet.aid;
+      g_session.m_authCode = packet.authCode;
+      g_session.m_userLevel = packet.userLevel;
+      g_session.m_sex = packet.sex & 1;
+      g_session.SetFlag(g_session.m_sex);
+      g_session.m_lastLoginIp = packet.lastLoginIp;
+      std::memcpy(g_session.m_lastLoginTime, packet.lastLoginTime, sizeof(packet.lastLoginTime));
+      g_session.m_lastLoginTime[sizeof(packet.lastLoginTime)] = '\0';
+      LogKoeROPhase("login-server-list-accepted", reply.id);
+      this->FinishKoeROConnection(LOGIN_STATE_SELECT_SERVER);
+      return;
+    }
+    LogKoeROPhase("login-server-list-empty", reply.id);
+    error = "The login server did not list any character servers.";
+  } else if (reply.status == KoeROReplyStatus::Ready) {
+    const auto reason = static_cast<unsigned char>(bytes[offsetof(RefuseLoginPacket, result)]);
+    char phase[40];
+    std::snprintf(phase, sizeof(phase), "login-refused reason=%u", static_cast<unsigned>(reason));
+    LogKoeROPhase(phase, reply.id);
+    char message[128];
+    std::snprintf(message, sizeof(message), "%s\n\nKoeRO error code %u.", DescribeKoeROLoginRefusal(reason), static_cast<unsigned>(reason));
+    this->FinishKoeROConnection(LOGIN_STATE_LOGIN);
+    ShowErrorDialog(message, MB_OK);
+    return;
+  } else if (reply.status == KoeROReplyStatus::Pending) {
+    LogKoeROPhase("login-connection-closed");
+    error = "The KoeRO login server closed the connection before sending a complete reply.";
+  } else {
+    LogKoeROPhase(reply.status == KoeROReplyStatus::Invalid ? "login-response-invalid-length" : "login-response-unsupported", reply.id);
+  }
+  this->FinishKoeROConnection(LOGIN_STATE_LOGIN);
+  ShowErrorDialog(error, MB_OK);
+#else
   int accountId;
 
   if (g_replayMode) {
@@ -2854,6 +3138,7 @@ void CLoginMode::PollNetworkStatus() {
       break;
     }
   }
+#endif
 }
 
 // OFFSET: 0x00D9B990
@@ -3005,6 +3290,27 @@ int CLoginMode::SendMsg(int event, int argument1, int argument2, int argument3, 
     strcpy(this->m_authCode, reinterpret_cast<const char*>(argument1));
     return 0;
   case LMM_SELECT_CHARACTER: {
+#ifdef KOERO_LEGACY
+    if (this->cursorType == LOGIN_STATE_SELECT_CHARACTER && argument1 >= 0 && argument1 < this->characterCount) {
+      const auto& character = this->characters[argument1];
+      const auto blocked = std::span(g_session.m_blockedCharacters).first(g_session.blockedCharacterCount);
+      if (std::any_of(blocked.begin(), blocked.end(), [&character](const BlockedCharacter& entry) { return entry.gid == character.gid; })) {
+        this->pendingCursorType = LOGIN_STATE_SELECT_CHARACTER;
+        ShowErrorDialog("This character is blocked by the server.", MB_OK);
+        return 0;
+      }
+      g_charInfo.slot = character.slot;
+      g_session.selectedCharacterSlot = character.slot;
+      g_session.m_charSlot = character.slot;
+      g_session.m_gid = character.gid;
+      g_session.SetJob(character.job);
+      g_session.m_head = character.head;
+      g_session.m_headPalette = character.headPalette;
+      g_session.m_moveSpeed = character.speed;
+      this->pendingCursorType = LOGIN_STATE_REQUEST_SELECT_CHARACTER;
+    }
+    return 0;
+#else
     g_session.selectedCharacterSlot = g_charInfo.slot;
     g_windowMgr.LoadShortcutItems();
     for (int i = 0; i < this->characterCount; ++i) {
@@ -3083,6 +3389,7 @@ int CLoginMode::SendMsg(int event, int argument1, int argument2, int argument3, 
       }
     }
     return 0;
+#endif
   }
   case LMM_GOTOSELECTACCOUNT:
     if (argument2 == 201) {
@@ -3133,6 +3440,28 @@ int CLoginMode::SendMsg(int event, int argument1, int argument2, int argument3, 
     }
     return 0;
   case LMM_SELECTSVR: {
+#ifdef KOERO_LEGACY
+    if (argument1 < 0 || argument1 >= this->serverCount) {
+      return 0;
+    }
+    this->selectedServer = argument1;
+    const auto& server = this->serverList[argument1].address;
+    const auto port = static_cast<std::uint16_t>(server.port);
+    if (server.state == SERVER_ACCESS_PAY || !port || !server.ip || server.ip == INADDR_NONE) {
+      this->pendingCursorType = LOGIN_STATE_SELECT_SERVER;
+      ShowErrorDialog("This character server is unavailable.", MB_OK);
+      return 0;
+    }
+    g_charServerEndpoint = {};
+    wsprintfA(g_charServerEndpoint.address, "%u.%u.%u.%u", server.ip & 0xFF, (server.ip >> 8) & 0xFF,
+              (server.ip >> 16) & 0xFF, server.ip >> 24);
+    g_charServerEndpoint.port = port;
+    g_charServerIp = server.ip;
+    g_session.m_serverName.assign(server.name, strnlen(server.name, sizeof(server.name)));
+    g_session.m_accountName = g_session.m_serverName;
+    this->pendingCursorType = LOGIN_STATE_CONNECT_CHARACTER_SERVER;
+    return 0;
+#else
     this->selectedServer = argument1;
     if (argument1 == -1) {
       return 0;
@@ -3151,7 +3480,9 @@ int CLoginMode::SendMsg(int event, int argument1, int argument2, int argument3, 
       g_charServerIp = servers[this->selectedServer].address.ip;
       g_session.m_serverName = servers[this->selectedServer].address.name;
       CCheckAttendanceMgr* attendanceMgr = g_checkAttendanceMgr;
-      attendanceMgr->LoadLocal(g_session.m_serverName);
+      if (attendanceMgr) {
+        attendanceMgr->LoadLocal(g_session.m_serverName);
+      }
       this->pendingCursorType = LOGIN_STATE_CONNECT_CHARACTER_SERVER;
       return 0;
     }
@@ -3159,11 +3490,18 @@ int CLoginMode::SendMsg(int event, int argument1, int argument2, int argument3, 
     g_windowMgr.Confirm(LookupMessage(MSI_CANT_CONNECT_TO_PAY_SERVER), 0, true, false, 0, "메시지", 280, 120, 0);
     this->pendingCursorType = LOGIN_STATE_SELECT_SERVER;
     return 0;
+#endif
   }
   case LMM_SENDCHARINFO:
     this->pendingCursorType = LOGIN_STATE_REQUEST_CREATE_CHARACTER;
     return 0;
   case LMM_CANCEL:
+#ifdef KOERO_LEGACY
+    if (this->cursorType == LOGIN_STATE_SELECT_CHARACTER) {
+      this->FinishKoeROConnection(LOGIN_STATE_SELECT_SERVER);
+      return 0;
+    }
+#endif
     if (this->cursorType == LOGIN_STATE_SELECT_SERVER || this->cursorType == LOGIN_STATE_SELECT_REPLAY) {
       GetRagConnection().Close();
       goto resetToLogin;
@@ -3259,6 +3597,9 @@ struct AccountLoginPacket {
   /* 0036 */ unsigned char clientType;
 };
 
+static_assert(sizeof(AccountLoginPacket) == 55);
+
+#ifndef KOERO_LEGACY
 struct SsoLoginPacket {
   /* 0000 */ std::int16_t id;
   /* 0002 */ std::int16_t length;
@@ -3283,20 +3624,7 @@ struct StoveLoginPacket {
   /* 0059 */ char accessToken[600];
 };
 
-struct CharServerEnterPacket {
-  /* 0000 */ std::int16_t id;
-  /* 0002 */ std::uint32_t aid;
-  /* 0006 */ int authCode;
-  /* 000A */ int userLevel;
-  /* 000E */ std::uint16_t clientType;
-  /* 0010 */ unsigned char sex;
-};
-
-struct SelectCharacterPacket {
-  /* 0000 */ std::int16_t id;
-  /* 0002 */ unsigned char slot;
-};
-
+#endif
 struct MakeCharacterPacket {
   /* 0000 */ std::int16_t id;
   /* 0002 */ char name[24];
@@ -3338,7 +3666,6 @@ struct SelectMapPacket {
 
 static_assert(sizeof(ZoneLoginPacket) == 0x44);
 static_assert(sizeof(AccountLoginPacket) == 0x37);
-static_assert(sizeof(CharServerEnterPacket) == 0x11);
 static_assert(sizeof(MakeCharacterPacket) == 0x24);
 static_assert(sizeof(DeleteCharacterEmailPacket) == 0x38);
 static_assert(sizeof(ZoneEnterPacket) == 0x17);
@@ -3404,6 +3731,7 @@ void CLoginMode::OnChangeState(int value) {
   case LOGIN_STATE_RESET_LOGIN:
     this->SendMsg(LMM_RESET_TO_LOGIN, 0, 0, 0, 0);
     break;
+#ifndef KOERO_LEGACY
   case LOGIN_STATE_CONNECT_AGENCY: {
     ConnectionEndpoint endpoint;
     std::memset(&endpoint, 0, sizeof(endpoint));
@@ -3443,7 +3771,15 @@ void CLoginMode::OnChangeState(int value) {
     }
     break;
   }
+#endif
   case LOGIN_STATE_LOGIN:
+#ifdef KOERO_LEGACY
+    this->serverCount = 0;
+    this->characterCount = 0;
+    g_session.m_aid = 0;
+    g_session.m_authCode = 0;
+    g_session.m_userLevel = 0;
+#endif
     g_accountLinkedUserDataMgr->Reset();
     g_characterLinkedUserDataMgr->Reset();
     g_session.m_storeInfoBackup.Reset();
@@ -3487,6 +3823,10 @@ void CLoginMode::OnChangeState(int value) {
     for (int i = 0; i < this->serverCount; ++i) {
       const ServerAddress2& server = this->serverList[i];
       char text[64];
+#ifdef KOERO_LEGACY
+      std::snprintf(text, sizeof(text), "%.*s (%u)", static_cast<int>(sizeof(server.address.name)),
+                    server.address.name, static_cast<unsigned>(server.address.userCount));
+#else
       std::memset(text, 0, sizeof(text));
       if (server.address.property == 1) {
         std::sprintf(text, LookupMessage(MSI_SERVER_PROPERTY_NEW));
@@ -3528,13 +3868,35 @@ void CLoginMode::OnChangeState(int value) {
       if (!status.empty()) {
         strcpy_s(text, sizeof(text), status.c_str());
       }
+#endif
       window->m_serverList->AddLine(text);
     }
 
     window->SendMsg(nullptr, UM_SETCURITEM, 0, 0, 0, 0);
+#ifdef KOERO_LEGACY
+    LogKoeROPhase("login-server-list-created");
+#endif
     break;
   }
   case LOGIN_STATE_SELECT_CHARACTER:
+#ifdef KOERO_LEGACY
+  {
+    auto* window = static_cast<UISelectServerWnd*>(g_windowMgr.EnsureWindow(WID_SELECTSERVERWND));
+    window->SendMsg(nullptr, UM_SET_TARGET, LMM_SELECT_CHARACTER, 0, 0, 0);
+    for (int i = 0; i < this->characterCount; ++i) {
+      const auto& character = this->characters[i];
+      char text[48];
+      std::snprintf(text, sizeof(text), "%.*s (Lv. %u)", static_cast<int>(sizeof(character.name)), character.name,
+                    static_cast<unsigned>(static_cast<std::uint16_t>(character.level)));
+      window->m_serverList->AddLine(text);
+    }
+    if (this->characterCount > 0) {
+      window->SendMsg(nullptr, UM_SETCURITEM, 0, 0, 0, 0);
+    }
+    LogKoeROPhase("character-list-created");
+    break;
+  }
+#else
     g_screenShakeDuration = 0;
     g_statusRefreshSuppressed = 0;
     g_skillTooltipActive = 0;
@@ -3590,6 +3952,7 @@ void CLoginMode::OnChangeState(int value) {
       break;
     }
     break;
+#endif
   case LOGIN_STATE_CREATE_CHARACTER:
     this->wallpaperName = g_loginWallpaperName;
     g_windowMgr.SetBackgroundSurface(static_cast<CBitmapRes*>(ResourceMgr::Instance().Load(Resolve(this->wallpaperName.c_str()))));
@@ -3599,6 +3962,37 @@ void CLoginMode::OnChangeState(int value) {
     g_playerNameDictionary->Clear();
     this->wallpaperName = g_loginWallpaperName;
     g_windowMgr.SetBackgroundSurface(static_cast<CBitmapRes*>(ResourceMgr::Instance().Load(Resolve(this->wallpaperName.c_str()))));
+#ifdef KOERO_LEGACY
+    ConnectionEndpoint endpoint{};
+    StringFormat(endpoint.overrideAddress, sizeof(endpoint.overrideAddress), static_cast<std::size_t>(-1),
+                 "%s:%u", g_koeroLogin.host.c_str(), static_cast<unsigned>(g_koeroLogin.port));
+    auto& connection = GetRagConnection();
+    connection.Close();
+    LogKoeROPhase("login-connect");
+    this->connectionReady = connection.Connect(endpoint);
+    if (this->connectionReady) {
+      AccountLoginPacket packet{};
+      packet.id = ID_CA_LOGIN;
+      packet.version = g_koeroLogin.version;
+      packet.clientType = g_koeroLogin.clientType;
+      std::strncpy(packet.name, this->m_accountId, sizeof(packet.name));
+      std::strncpy(packet.password, this->m_password, sizeof(packet.password));
+      this->connectionReady = connection.SendTraditional(sizeof(packet), &packet);
+      SecureZeroMemory(packet.password, sizeof(packet.password));
+      SecureZeroMemory(this->m_password, sizeof(this->m_password));
+    }
+    if (this->connectionReady) {
+      LogKoeROPhase("login-request-queued", ID_CA_LOGIN);
+      this->otpStarted = timeGetTime();
+      this->waitWnd = static_cast<UIWaitWnd*>(g_windowMgr.EnsureWindow(WID_WAITWND));
+      this->waitWnd->SetMessage(LookupMessage(MSI_WAITING_RESPONSE_FROM_SERVER), 16, 1);
+    } else {
+      LogKoeROPhase("login-connect-failed");
+      connection.Close();
+      this->pendingCursorType = LOGIN_STATE_LOGIN;
+      ShowErrorDialog("Unable to connect to the configured KoeRO server.", MB_OK);
+    }
+#else
     ConnectionEndpoint endpoint;
     endpoint.address[0] = '\0';
     endpoint.port = 0;
@@ -3678,6 +4072,7 @@ void CLoginMode::OnChangeState(int value) {
         this->pendingCursorType = LOGIN_STATE_LOGIN;
       }
     }
+#endif
     break;
   }
   case LOGIN_STATE_MOBILE_OTP:
@@ -3688,6 +4083,24 @@ void CLoginMode::OnChangeState(int value) {
     g_windowMgr.SetBackgroundSurface(static_cast<CBitmapRes*>(ResourceMgr::Instance().Load(Resolve(this->wallpaperName.c_str()))));
     g_session.m_partyBooking.Reset();
     GetRagConnection().Close();
+#ifdef KOERO_LEGACY
+    g_session.blockedCharacterCount = 0;
+    LogKoeROPhase("character-connect");
+    auto& connection = GetRagConnection();
+    const auto packet = MakeKoeROCharacterEnter(g_session.m_aid, g_session.m_authCode, g_session.m_userLevel,
+                                                static_cast<unsigned char>(g_session.GetCurrentSex()));
+    this->connectionReady = connection.Connect(g_charServerEndpoint) && connection.SendTraditional(sizeof(packet), &packet);
+    if (this->connectionReady) {
+      g_charServerAccountIdPending = 1;
+      LogKoeROPhase("character-request-queued", ID_CH_ENTER);
+      this->waitWnd = static_cast<UIWaitWnd*>(g_windowMgr.EnsureWindow(WID_WAITWND));
+      this->waitWnd->SetMessage(LookupMessage(MSI_WAITING_RESPONSE_FROM_SERVER), 16, 1);
+    } else {
+      LogKoeROPhase("character-connect-failed");
+      this->FinishKoeROConnection(LOGIN_STATE_SELECT_SERVER);
+      ShowErrorDialog("Unable to connect to the selected character server.", MB_OK);
+    }
+#else
     this->connectionReady = GetRagConnection().Connect(g_charServerEndpoint);
     if (!this->connectionReady) {
       GetRagConnection().Close();
@@ -3711,6 +4124,7 @@ void CLoginMode::OnChangeState(int value) {
     static_cast<UIWaitWnd*>(g_windowMgr.EnsureWindow(WID_WAITWND))->SetMessage(LookupMessage(MSI_WAITING_RESPONSE_FROM_SERVER), 16, 1);
     CAccountLinkedUserDataMgr* userDataMgr = g_accountLinkedUserDataMgr;
     userDataMgr->Load(g_session.m_aid, g_session.m_accountName);
+#endif
     break;
   }
   case LOGIN_STATE_REQUEST_CREATE_CHARACTER: {
@@ -3759,15 +4173,45 @@ void CLoginMode::OnChangeState(int value) {
   case LOGIN_STATE_REQUEST_SELECT_CHARACTER: {
     this->wallpaperName = g_loginWallpaperName;
     g_windowMgr.SetBackgroundSurface(static_cast<CBitmapRes*>(ResourceMgr::Instance().Load(Resolve(this->wallpaperName.c_str()))));
+#ifdef KOERO_LEGACY
+    const auto packet = MakeKoeROCharacterSelection(g_charInfo.slot);
+    if (!GetRagConnection().SendTraditional(sizeof(packet), &packet)) {
+      LogKoeROPhase("character-selection-send-failed");
+      this->FinishKoeROConnection(LOGIN_STATE_SELECT_SERVER);
+      ShowErrorDialog("Unable to send the character selection.", MB_OK);
+      break;
+    }
+    LogKoeROPhase("character-selection-queued", ID_CH_SELECT_CHAR);
+    this->waitWnd = static_cast<UIWaitWnd*>(g_windowMgr.EnsureWindow(WID_WAITWND));
+    this->waitWnd->SetMessage(LookupMessage(MSI_WAITING_RESPONSE_FROM_SERVER), 16, 1);
+#else
     SelectCharacterPacket packet;
     packet.id = ID_CH_SELECT_CHAR;
     packet.slot = g_charInfo.slot;
     g_cashEmotionMgr->ClearOwnedPacks();
     GetRagConnection().Send(GetRagConnection().GetPacketSize(packet.id), &packet);
     static_cast<UIWaitWnd*>(g_windowMgr.EnsureWindow(WID_WAITWND))->SetMessage(LookupMessage(MSI_WAITING_RESPONSE_FROM_SERVER), 16, 1);
+#endif
     break;
   }
   case LOGIN_STATE_CONNECT_ZONE_SERVER: {
+#ifdef KOERO_LEGACY
+    LogKoeROPhase("map-connect");
+    auto& connection = GetRagConnection();
+    const auto packet = MakeKoeROMapEnter(g_session.m_aid, g_session.m_gid, g_session.m_authCode,
+                                         static_cast<unsigned char>(g_session.GetCurrentSex()), [] { return timeGetTime(); });
+    this->connectionReady = connection.Connect(g_zoneServerEndpoint) && connection.SendTraditional(sizeof(packet), &packet);
+    if (this->connectionReady) {
+      g_charServerAccountIdPending = 1;
+      LogKoeROPhase("map-request-queued", kKoeROMapEnterId, sizeof(packet));
+      this->waitWnd = static_cast<UIWaitWnd*>(g_windowMgr.EnsureWindow(WID_WAITWND));
+      this->waitWnd->SetMessage(LookupMessage(MSI_WAITING_RESPONSE_FROM_SERVER), 16, 1);
+    } else {
+      LogKoeROPhase("map-connect-failed");
+      this->FinishKoeROConnection(LOGIN_STATE_SELECT_SERVER);
+      ShowErrorDialog("Unable to connect to the assigned map server.", MB_OK);
+    }
+#else
     g_characterLinkedUserDataMgr->Load(g_session.m_aid, g_session.m_gid, g_session.m_accountName);
     g_runeSystemMgr->Reset();
     g_session.memorialWindowOpen = 0;
@@ -3807,6 +4251,7 @@ void CLoginMode::OnChangeState(int value) {
     g_session.SetOption(17, 1);
     GetRagConnection().SetBlock(1);
     static_cast<UIWaitWnd*>(g_windowMgr.EnsureWindow(WID_WAITWND))->SetMessage(LookupMessage(MSI_WAITING_RESPONSE_FROM_SERVER), 16, 1);
+#endif
     break;
   }
   case LOGIN_STATE_SELECT_UNION_CHARACTER:

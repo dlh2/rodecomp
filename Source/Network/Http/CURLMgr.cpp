@@ -30,7 +30,9 @@ CCURLMgr::CCURLMgr() : m_module(nullptr) {
 
 // INLINED
 CCURLMgr::~CCURLMgr() {
-  this->globalCleanup();
+  if (this->m_enabled) {
+    this->globalCleanup();
+  }
   if (this->m_module) {
     FreeLibrary(this->m_module);
     this->m_module = nullptr;

@@ -1,3 +1,6 @@
+#ifdef KOERO_LEGACY
+#include "Client/Application/KoeRODiagnostics.h"
+#endif
 #include "Client/Application/LaunchInfo.h"
 #include "Client/Application/Launcher.h"
 #include "Client/Mode/CGameMode.h"
@@ -179,6 +182,12 @@ void __cdecl PurecallHandler() {
 // OFFSET: 0x00635F00
 // FUNCTION: fn_04709
 LONG WINAPI ExceptionFilter(EXCEPTION_POINTERS* exceptionInfo) {
+#ifdef KOERO_LEGACY
+  char phase[64];
+  std::snprintf(phase, sizeof(phase), "critical-exception-0x%08lx",
+                static_cast<unsigned long>(exceptionInfo->ExceptionRecord->ExceptionCode));
+  LogKoeROPhase(phase);
+#else
   PCONTEXT context = exceptionInfo->ContextRecord;
   HMODULE dbgHelp = LoadLibraryA("dbghelp.dll");
 
@@ -309,5 +318,6 @@ LONG WINAPI ExceptionFilter(EXCEPTION_POINTERS* exceptionInfo) {
     g_unhandledExceptionCallback();
   }
 
+#endif
   return EXCEPTION_EXECUTE_HANDLER;
 }

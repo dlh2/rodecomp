@@ -3,6 +3,33 @@
 #include "Utility/Hash/GGHashMgr.h"
 
 #include <cstdint>
+#include <cstring>
+#include <cstdio>
+#include <memory>
+#ifdef KOERO_LEGACY
+#include "Client/Application/KoeRODiagnostics.h"
+
+namespace {
+bool preferLooseResources = false;
+std::FILE* configurationLog = nullptr;
+}
+
+void SetKoeROResourceLog(std::FILE* log) {
+  configurationLog = log;
+}
+
+static void LogResource(const char* resource, const char* origin) {
+  if (configurationLog) {
+    std::fprintf(configurationLog, "resource=%s source=%s\n", resource, origin ? origin : "missing");
+  } else {
+    LogKoeROResource(resource, origin);
+  }
+}
+
+void SetKoeROLoosePriority(bool looseFirst) {
+  preferLooseResources = looseFirst;
+}
+#endif
 #include <vector>
 
 // STATIC: 0x016D5688
@@ -22,17 +49,46 @@ PakRegistry::~PakRegistry() {
 // OFFSET: 0x00AE99D0
 // FUNCTION: fn_18111
 bool PakRegistry::Add(const char* filename) {
-  CGPak* archive = new CGPak;
-  CMemMapPakFile* file = new CMemMapPakFile(filename);
-
-  this->m_archives.push_front(std::make_pair(file, archive));
-  return this->m_archives.front().second->Open(this->m_archives.front().first);
+  auto archive = std::make_unique<CGPak>();
+  auto file = std::make_unique<CMemMapPakFile>(filename);
+  if (!archive->Open(file.get())) {
+    return false;
+  }
+#ifdef KOERO_LEGACY
+  this->m_archives.push_front({file.get(), archive.get(), filename});
+#else
+  this->m_archives.push_front({file.get(), archive.get()});
+#endif
+  file.release();
+  archive.release();
+  return true;
 }
 
 // OFFSET: 0x00AE9BF0
 // FUNCTION: fn_18112
 // VIRTUALIZED: emulated 0x0271DE3A
 void* PakRegistry::Read(const char* filename, std::uint32_t* size, bool looseOnly) {
+#ifdef KOERO_LEGACY
+  if (looseOnly || preferLooseResources) {
+    if (void* data = this->ReadLooseResource(filename, size)) {
+      LogResource(filename, "loose");
+      return data;
+    }
+  }
+  if (!looseOnly) {
+    if (void* data = this->ReadArchive(filename, size)) {
+      return data;
+    }
+    if (!preferLooseResources) {
+      if (void* data = this->ReadLooseResource(filename, size)) {
+        LogResource(filename, "loose");
+        return data;
+      }
+    }
+  }
+  LogResource(filename, nullptr);
+  return nullptr;
+#else
   if (!looseOnly) {
     void* result = this->ReadArchive(filename, size);
     if (result) {
@@ -41,11 +97,15 @@ void* PakRegistry::Read(const char* filename, std::uint32_t* size, bool looseOnl
   }
 
   return this->ReadLooseResource(filename, size);
+#endif
 }
 
 // OFFSET: 0x00AE9FE0
 // FUNCTION: fn_18114
 void* PakRegistry::ReadArchive(const char* filename, std::uint32_t* size) {
+  if (std::strlen(filename) >= sizeof(myGPack::PakName::m_name)) {
+    return nullptr;
+  }
   for (const auto& archive : this->m_archives) {
     myGPack::PakEntry entry;
     CGPak* pak = archive.second;
@@ -55,8 +115,13 @@ void* PakRegistry::ReadArchive(const char* filename, std::uint32_t* size) {
       *size = entry.originalSize;
 
       void* buffer = VirtualAlloc(nullptr, entry.originalSize + 8, MEM_COMMIT, PAGE_READWRITE);
-      if (archive.second->Extract(&entry, buffer)) {
-        g_ggHashMgr->VerifyBuffer(filename, static_cast<const unsigned char*>(buffer), *size);
+      if (buffer && archive.second->Extract(&entry, buffer)) {
+        if (g_ggHashMgr) {
+          g_ggHashMgr->VerifyBuffer(filename, static_cast<const unsigned char*>(buffer), *size);
+        }
+#ifdef KOERO_LEGACY
+        LogResource(filename, archive.name.c_str());
+#endif
         return buffer;
       }
 
@@ -70,7 +135,7 @@ void* PakRegistry::ReadArchive(const char* filename, std::uint32_t* size) {
 // OFFSET: 0x00AEA0E0
 // FUNCTION: fn_18115
 bool PakRegistry::Exists(const char* filename, bool looseOnly) const {
-  if (!looseOnly) {
+  if (!looseOnly && std::strlen(filename) < sizeof(myGPack::PakName::m_name)) {
     for (const auto& archive : this->m_archives) {
       CGPak* pak = archive.second;
       myGPack::PakName name(filename);

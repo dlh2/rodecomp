@@ -1,3 +1,6 @@
+#ifdef KOERO_LEGACY
+#include "Client/Application/KoeRODiagnostics.h"
+#endif
 #include "UI/Dialogs/MessageBoxType.h"
 #include "Contents/Sprites/SpriteLayerOrder.h"
 #include "Render/DeviceContext/DCSurface.h"
@@ -1163,6 +1166,7 @@ void UILoginWnd::StoreInfo() {
 // OFFSET: 0x008C39E0
 // FUNCTION: fn_11831
 void UILoginWnd::SaveLogin() {
+#ifndef KOERO_LEGACY
   HKEY key;
   DWORD disposition = 0;
 
@@ -1194,6 +1198,7 @@ void UILoginWnd::SaveLogin() {
   EncryptedName<8, 0x0B7109397F6B1387ULL>& bitwiseName = OBFUSCATE_STRING("BITWISE", 0x0B7109397F6B1387ULL);
   RegSetValueExA(key, bitwiseName.Text(), 0, REG_DWORD, reinterpret_cast<const BYTE*>(&bitwise), 4);
   RegCloseKey(key);
+#endif
 }
 
 // OFFSET: 0x008C1F00
@@ -1545,13 +1550,24 @@ void UISelectReplayDataWnd::Paint() {
 void UISelectServerWnd::Paint() {
   const char* title = LookupMessage(MSI_SERVICESELECT);
 
-  if (g_modeMgr.GetLoginMode()->cursorType == LOGIN_STATE_SELECT_MAP) {
+  const int state = g_modeMgr.GetLoginMode()->cursorType;
+  if (state == LOGIN_STATE_SELECT_MAP) {
     title = LookupMessage(MSI_SHOW_MAPNAMETITLE);
   }
+#ifdef KOERO_LEGACY
+  if (state == LOGIN_STATE_SELECT_CHARACTER) {
+    title = "Select a character";
+  }
+#endif
 
   this->DrawTitleBar(true, title, 0);
   this->DrawPanelBackground(17, 0, "");
   this->DrawButtonBar(2, 0, 1);
+#ifdef KOERO_LEGACY
+  if (state == LOGIN_STATE_SELECT_CHARACTER && this->m_serverList->lines.empty()) {
+    this->DrawTextAt(12, this->geometry.height - 24, "No characters", 0, 0, 12, 0, 0, 0);
+  }
+#endif
 }
 
 // OFFSET: 0x008BA110
@@ -3035,8 +3051,12 @@ int UISelectServerWnd::SendMsg(UIWindow* sender, int message, std::intptr_t a, s
     break;
   case UM_SET_TARGET: {
     this->m_event = a;
+#ifdef KOERO_LEGACY
+    this->m_selectedServer = 0;
+#else
     this->m_valueName = reinterpret_cast<const char*>(b);
     this->LoadServerSelection(this->m_valueName.c_str());
+#endif
     break;
   }
   case UM_COMMAND:
@@ -3049,11 +3069,18 @@ int UISelectServerWnd::SendMsg(UIWindow* sender, int message, std::intptr_t a, s
       g_windowMgr.Schedule(this);
       break;
     case ID_OK:
+#ifdef KOERO_LEGACY
+      if (this->m_serverList->lines.empty()) {
+        break;
+      }
+#endif
       if (this->m_serverList->selected != -1) {
         g_windowMgr.Schedule(this);
         g_modeMgr.currentMode->SendMsg(this->m_event, this->m_serverList->selected, 0, 0, 0);
         g_soundMgr->PlayWave("버튼소리.wav", 0.0f, 0.0f, 0.0f, 250, 40, 1.0f, 0);
+#ifndef KOERO_LEGACY
         this->SaveServerSelection(this->m_valueName.c_str());
+#endif
       }
       break;
     case ID_CANCEL:
@@ -3323,13 +3350,19 @@ int UILoginWnd::SendMsg(UIWindow* sender, int message, std::intptr_t a, std::int
       CSoundMgr* const soundMgr = g_soundMgr;
       soundMgr->PlayWave(OBFUSCATE_TEXT_NAMED("버튼소리.wav", 0x452FEF0D7FC95565ULL, soundName), 0.0f, 0.0f, 0.0f, 250, 40, 1.0f, 0);
       if (this->passwordEdit->Length() >= 6 && this->idEdit->Length() >= 4) {
+#ifndef KOERO_LEGACY
         g_modeMgr.currentMode->SendMsg(LMM_SET_STATE_GET_EMAIL_ADDRESS, LOGIN_STATE_CONNECT_AGENCY, 0, 0, 0);
         StringFormat(g_launchAccountPassword, 24, static_cast<std::size_t>(-1), "%s", this->idEdit->Text());
+#endif
         CMode* passwordMode = g_modeMgr.currentMode;
         passwordMode->SendMsg(LMM_PASSWORD, reinterpret_cast<int>(this->passwordEdit->Text()), 0, 0, 0);
         CMode* idMode = g_modeMgr.currentMode;
         idMode->SendMsg(LMM_ID, reinterpret_cast<int>(this->idEdit->Text()), 0, 0, 0);
+#ifdef KOERO_LEGACY
+        g_modeMgr.currentMode->SendMsg(LMM_CONNECT_TO_ACSVR, 0, 0, 0, 0);
+#else
         g_modeMgr.currentMode->SendMsg(LMM_SET_LOGIN_EXTRA, reinterpret_cast<int>(this->loginExtra), 0, 0, 0);
+#endif
         g_windowMgr.CloseWindow(WID_LOGINWND);
         this->SaveLogin();
       } else if (this->idEdit->Length() < 4) {
@@ -3792,7 +3825,7 @@ void UIPetInfoWnd::OnCreate(int, int) {
   this->m_message0 = ID_CLOSE;
 
   const int petEgg = std::atoi(g_session.LookupClientItemByIdentity(g_session.petEggIndex).itemId.c_str());
-  this->autoFeedAvailable = g_petEvolutionMgr->IsAutoFeeding(petEgg);
+  this->autoFeedAvailable = g_petEvolutionMgr && g_petEvolutionMgr->IsAutoFeeding(petEgg);
   if (this->autoFeedAvailable == true) {
     this->autoFeedCheck = new UICheckBox();
     this->autoFeedCheck->SetSize(12, 12);
@@ -3835,6 +3868,9 @@ int UIPetInfoWnd::SendMsg(UIWindow* sender, int message, std::intptr_t a, std::i
       mode->SendMsg(MM_COMMAND_PET, PET_COMMAND_RETURN_TO_EGG, 0, 0, 0);
       break;
     case ID_PET_EVOLUTION:
+      if (!g_petEvolutionMgr) {
+        break;
+      }
       if (g_session.m_petFriendly > 900) {
         g_windowMgr.CloseWindow(WID_COMBOBOXIDWND);
         UIWindow* window = g_windowMgr.EnsureWindow(WID_PETEVOLUTIONWND);
@@ -3911,7 +3947,7 @@ int UIPetInfoWnd::SendMsg(UIWindow* sender, int message, std::intptr_t a, std::i
       menu->SendMsg(nullptr, UM_ADDITEM, reinterpret_cast<std::intptr_t>(unequip.c_str()), ID_PET_UNEQUIP_ACCESSORY, 0, 0);
       menu->SendMsg(nullptr, UM_ADDITEM, reinterpret_cast<std::intptr_t>(returnToEgg.c_str()), ID_PET_RETURN_TO_EGG, 0, 0);
       const int petEgg = g_session.LookupClientItemByIdentity(g_session.petEggIndex).GetItemId();
-      const std::pair<bool, std::vector<int>> targets = g_petEvolutionMgr->GetEvolutionTargets(petEgg);
+      const auto targets = g_petEvolutionMgr ? g_petEvolutionMgr->GetEvolutionTargets(petEgg) : std::pair<bool, std::vector<int>>{};
       if (targets.first == true) {
         for (auto it = targets.second.begin(); it != targets.second.end(); ++it) {
           const int job = g_session.GetPetJobByEggItem(*it);
@@ -3992,6 +4028,11 @@ void UISelectServerWnd::OnCreate(int width, int height) {
   }
 
   for (int i = 0; i < 4; ++i) {
+#ifdef KOERO_LEGACY
+    if (ids[i] == ID_SELECT_REPLAY) {
+      continue;
+    }
+#endif
     if (!g_launchPassCommandLine && ids[i] == 400) {
       continue;
     }
@@ -4416,6 +4457,47 @@ int UIMakeCharWnd::SendMsg(UIWindow* sender, int message, std::intptr_t a, std::
 // OFFSET: 0x008AF190
 // FUNCTION: fn_11742
 void UILoginWnd::OnCreate(int, int) {
+#ifdef KOERO_LEGACY
+  constexpr const char* panel = "유저인터페이스\\login_interface\\win_login.bmp";
+  this->backgroundWindow = g_windowMgr.EnsureWindow(WID_RPIMAGEWND2);
+  if (this->backgroundWindow) {
+    auto* frame = static_cast<UIRPImageWnd2*>(this->backgroundWindow);
+    frame->SetSize(280, 120);
+    frame->SetImage(panel, 1);
+  }
+  const auto addButton = [this](const char* normal, const char* hover, int id, int x) {
+    auto* button = new UIBitmapButton();
+    button->SetBitmap(normal, 0, 0);
+    button->SetBitmap(hover, 1, 0);
+    button->SetBitmap(hover, 2, 0);
+    button->SetSize(42, 20);
+    button->Move(x, 90);
+    button->SetId(id);
+    this->AddChild(button);
+  };
+  addButton("유저인터페이스\\login_interface\\btn_connect_a.bmp", "유저인터페이스\\login_interface\\btn_connect_b.bmp", ID_LOGIN, 114);
+  addButton("유저인터페이스\\login_interface\\btn_exit_a.bmp", "유저인터페이스\\login_interface\\btn_exit_b.bmp", ID_EXIT, 164);
+  this->m_message0 = ID_LOGIN;
+  this->idEdit = new UIEditCtrl_Custom();
+  this->passwordEdit = new UIEditCtrl_Custom();
+  int y = 30;
+  for (auto* control : {this->idEdit, this->passwordEdit}) {
+    control->SetSize(125, 16);
+    control->Move(92, y);
+    control->Background(255, 255, 255);
+    control->TextColor(0, 0, 0, 0xFFFFFFFF);
+    control->maximum = 24;
+    this->AddChild(control);
+    y += 32;
+  }
+  this->passwordEdit->mask = '*';
+  this->idPlaceholder = false;
+  this->passwordPlaceholder = false;
+  this->accountListOpen = 0;
+  g_windowMgr.SetFocus(this->idEdit);
+  LogKoeROPhase("login-controls-created");
+#else
+
   this->backgroundWindow = g_windowMgr.EnsureWindow(WID_RPIMAGEWND2);
   UIRPImageWnd2* backgroundWindow = static_cast<UIRPImageWnd2*>(this->backgroundWindow);
   backgroundWindow->SetImage(OBFUSCATE_TEXT_NAMED("유저인터페이스\\login_interface\\bg_login.tga", 0x13E33FA1A591AB67ULL, backgroundName), 5);
@@ -4529,4 +4611,5 @@ void UILoginWnd::OnCreate(int, int) {
   } else {
     g_windowMgr.SetFocus(this->idEdit);
   }
+#endif
 }

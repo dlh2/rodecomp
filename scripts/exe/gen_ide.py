@@ -1,6 +1,6 @@
 """Generate IDE files from data/compile.json (the server's per-unit compiler flags).
 
-    python scripts/exe/gen_ide.py
+    python scripts/exe/gen_ide.py [--koero-legacy]
 
 Needs no td. System headers come from the same toolchains as scripts/exe/build_exe.py (see README.md).
 Without the default kit, its units still get editor commands without system headers. If a pinned kit is
@@ -121,12 +121,13 @@ def rel(path):
     return os.path.relpath(ROOT / path, BUILD).replace("/", "\\")
 
 
-def vcxproj(units, settings, tc):
+def vcxproj(units, settings, tc, koero_legacy=False):
     python = sys.executable
     script = rel("scripts/exe/build_exe.py")
-    exe_dir = "$(SolutionDir)exe"
+    exe_dir = "$(SolutionDir)../exe-koero-legacy" if koero_legacy else "$(SolutionDir)exe"
+    profile = " --koero-legacy" if koero_legacy else ""
     toolchain = f' --toolchain "{tc.vc.parent}"' if tc is not None and tc.origin.startswith("--toolchain") else ""
-    build_cmd = f'"{python}" "$(SolutionDir){script}" --out "{exe_dir}"{toolchain}'
+    build_cmd = f'"{python}" "$(SolutionDir){script}" --out "{exe_dir}"{profile}{toolchain}'
     clean_cmd = f'if exist "{exe_dir}" rmdir /s /q "{exe_dir}"'
 
     # Keep kit headers and language standard on individual files, not on the whole project.
@@ -259,10 +260,15 @@ EndGlobal
 
 
 def main():
+    global BUILD
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--toolchain", help="toolchain directory (td layout), passed on to build_exe.py")
+    parser.add_argument("--koero-legacy", action="store_true", help="generate the KOERO_LEGACY x86 solution and compile commands")
     args = parser.parse_args()
-    config = json.loads((ROOT / "data" / "compile.json").read_text(encoding="utf-8"))
+    BUILD = ROOT / "build"
+    if args.koero_legacy:
+        BUILD /= "koero-legacy"
+    config = build_exe.load_compile_config(args.koero_legacy)
     units = build_exe.exe_units(config)
     tc = find_toolchain(args.toolchain)
     if tc is not None:
@@ -270,7 +276,7 @@ def main():
     settings = shape_settings(config, units, tc)
     BUILD.mkdir(exist_ok=True)
     db = compile_commands(units, settings)
-    sln, n_units, n_headers = vcxproj(units, settings, tc)
+    sln, n_units, n_headers = vcxproj(units, settings, tc, args.koero_legacy)
     print(f"wrote {sln} ({n_units} units, {n_headers} headers)")
     print(f"wrote {db}")
 

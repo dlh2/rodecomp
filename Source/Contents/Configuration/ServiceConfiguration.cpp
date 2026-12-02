@@ -297,7 +297,9 @@ void LoadEtcInfo() {
         }
       } else if (std::strcmp(*token, "event") == 0) {
         if (std::atoi(token[1]) > 0) {
+#ifndef KOERO_LEGACY
           g_pakRegistry.Add("event.grf");
+#endif
         }
       } else if (std::strcmp(*token, "weather") == 0) {
         std::string mapName(token[1]);

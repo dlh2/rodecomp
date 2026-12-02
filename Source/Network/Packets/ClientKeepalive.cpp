@@ -30,6 +30,10 @@ void CLoginMode::SendKeepalive() {
     KeepalivePacket packet;
     packet.id = ID_CZ_PING;
     packet.accountId = g_session.m_aid;
+#ifdef KOERO_LEGACY
+    GetRagConnection().SendTraditional(sizeof(packet), &packet);
+#else
     GetRagConnection().Send(GetRagConnection().GetPacketSize(packet.id), &packet);
+#endif
   }
 }

@@ -6,6 +6,26 @@
 
 #include <new>
 
+#ifdef KOERO_LEGACY
+namespace {
+template <typename Function>
+Function OptionalBinkExport(const char* name) {
+  return reinterpret_cast<Function>(GetProcAddress(GetModuleHandleW(L"binkw32.dll"), name));
+}
+}
+#endif
+
+void BinkMovie::SetVolume(int volume) {
+#ifdef KOERO_LEGACY
+  static const auto setVolume = OptionalBinkExport<decltype(&BinkSetVolume)>("_BinkSetVolume@12");
+  if (setVolume && this->m_handle) {
+    setVolume(this->m_handle, 0, volume);
+  }
+#else
+  BinkSetVolume(this->m_handle, 0, volume);
+#endif
+}
+
 // OFFSET: 0x007AF6D0
 // FUNCTION: fn_09154
 BinkMovie::BinkMovie() : m_handle(nullptr), m_state(BINK_MOVIE_IDLE), m_loop(0), m_file(nullptr) {
@@ -54,7 +74,13 @@ bool BinkMovie::Open(const char* name, int loop, bool memory) {
   }
 
   if (!this->m_handle) {
+#ifdef KOERO_LEGACY
+    static const auto getError = OptionalBinkExport<decltype(&BinkGetError)>("_BinkGetError@0");
+    const char* message = getError ? getError() : nullptr;
+    ShowErrorDialog(message ? message : "Unable to open the Bink video.", 0);
+#else
     ShowErrorDialog(BinkGetError(), 0);
+#endif
     return false;
   }
 
@@ -74,7 +100,12 @@ bool BinkMovie::Update() {
   if (BinkWait(this->m_handle) == 0) {
     BinkDoFrame(this->m_handle);
 
+#ifdef KOERO_LEGACY
+    static const auto shouldSkip = OptionalBinkExport<decltype(&BinkShouldSkip)>("_BinkShouldSkip@4");
+    while (shouldSkip && shouldSkip(this->m_handle) != 0) {
+#else
     while (BinkShouldSkip(this->m_handle) != 0) {
+#endif
       BinkNextFrame(this->m_handle);
       BinkDoFrame(this->m_handle);
     }

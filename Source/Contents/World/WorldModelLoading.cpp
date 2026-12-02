@@ -141,12 +141,18 @@ __declspec(noinline) void CWorld::FinishModelLoading() {
 // OFFSET: 0x00AC94C0
 // FUNCTION: fn_17684
 void CWorld::InitWorld() {
+  this->InitWorld(true);
+}
+
+bool CWorld::InitWorld(bool initializePlayer) {
   std::string mapName(reinterpret_cast<const char*>(this->gameMode->SendMsg(MM_QUERYRSWNAME, 0, 0, 0, 0)));
 
   auto* worldRes = static_cast<C3dWorldRes*>(ResourceMgr::Instance().Load(mapName.c_str()));
   if (!worldRes) {
-    ShowErrorDialog("world\xbf\xa1 NULL\xb0\xaa\xc0\xcc \xb5\xe9\xbe\xee\xbf\xd4\xbd\xc0\xb4\xcf\xb4\xd9", 0);
-    return;
+    if (initializePlayer) {
+      ShowErrorDialog("world\xbf\xa1 NULL\xb0\xaa\xc0\xcc \xb5\xe9\xbe\xee\xbf\xd4\xbd\xc0\xb4\xcf\xb4\xd9", 0);
+    }
+    return false;
   }
 
   this->movies = new BinkMovies();
@@ -165,28 +171,36 @@ void CWorld::InitWorld() {
   g_renderer->SetLighting(&g_worldLightDirection.x, &g_worldDiffuse.x, &g_worldAmbient.x);
 
   if (worldRes->terrainName.empty()) {
-    ShowErrorDialog("attr \xc6\xc4\xc0\xcf\xc0\xcc rsw \xb3\xbb\xbf\xa1 \xc1\xf6\xc1\xa4\xb5\xc7\xbe\xee \xc0\xd6\xc1\xf6 \xbe\xca\xbd\xc0\xb4\xcf\xb4\xd9", 0);
-    return;
+    if (initializePlayer) {
+      ShowErrorDialog("attr \xc6\xc4\xc0\xcf\xc0\xcc rsw \xb3\xbb\xbf\xa1 \xc1\xf6\xc1\xa4\xb5\xc7\xbe\xee \xc0\xd6\xc1\xf6 \xbe\xca\xbd\xc0\xb4\xcf\xb4\xd9", 0);
+    }
+    return false;
   }
 
   this->terrain = static_cast<C3dAttr*>(ResourceMgr::Instance().Load(worldRes->terrainName.c_str()));
-  if (!this->terrain) {
-    ShowErrorDialog("attr \xc6\xc4\xc0\xcf \xc0\xd0\xb1\xe2\xbf\xa1 \xbd\xc7\xc6\xd0", 0);
-    return;
+  if (!this->terrain || (!initializePlayer && (this->terrain->width <= 0 || this->terrain->height <= 0))) {
+    if (initializePlayer) {
+      ShowErrorDialog("attr \xc6\xc4\xc0\xcf \xc0\xd0\xb1\xe2\xbf\xa1 \xbd\xc7\xc6\xd0", 0);
+    }
+    return false;
   }
 
   this->terrain->cellSize = 5;
   this->nearbyRange = this->terrain->cellSize * this->nearbyRange;
 
   if (worldRes->groundName.empty()) {
-    ShowErrorDialog("gnd \xc6\xc4\xc0\xcf\xc0\xcc rsw \xb3\xbb\xbf\xa1 \xc1\xf6\xc1\xa4\xb5\xc7\xbe\xee \xc0\xd6\xc1\xf6 \xbe\xca\xbd\xc0\xb4\xcf\xb4\xd9", 0);
-    return;
+    if (initializePlayer) {
+      ShowErrorDialog("gnd \xc6\xc4\xc0\xcf\xc0\xcc rsw \xb3\xbb\xbf\xa1 \xc1\xf6\xc1\xa4\xb5\xc7\xbe\xee \xc0\xd6\xc1\xf6 \xbe\xca\xbd\xc0\xb4\xcf\xb4\xd9", 0);
+    }
+    return false;
   }
 
   auto* groundRes = static_cast<CGndRes*>(ResourceMgr::Instance().Load(worldRes->groundName.c_str()));
   if (!groundRes) {
-    ShowErrorDialog("ground\xbf\xa1 NULL\xc0\xcc \xb5\xe9\xbe\xee\xbf\xd4\xbd\xc0\xb4\xcf\xb4\xd9.", 0);
-    return;
+    if (initializePlayer) {
+      ShowErrorDialog("ground\xbf\xa1 NULL\xc0\xcc \xb5\xe9\xbe\xee\xbf\xd4\xbd\xc0\xb4\xcf\xb4\xd9.", 0);
+    }
+    return false;
   }
 
   if (groundRes->loaded != 0) {
@@ -233,19 +247,20 @@ void CWorld::InitWorld() {
       }
 
       const WorldModelRecord* placement = *placementIt;
-      g_modeMgr.GetGameMode()
-        ->CellCenter(g_session.m_playerX, g_session.m_playerY, g_worldLoadCenter[0], g_worldLoadCenter[2]);
+      if (initializePlayer) {
+        this->gameMode->CellCenter(g_session.m_playerX, g_session.m_playerY, g_worldLoadCenter[0], g_worldLoadCenter[2]);
 
-      const float dx = placement->position.x - g_worldLoadCenter[0];
-      const float dy = placement->position.y - g_worldLoadCenter[1];
-      const float dz = placement->position.z - g_worldLoadCenter[2];
-      const float squared = dy * dy + dx * dx + dz * dz;
-      const float distance = SquareRoot(squared);
+        const float dx = placement->position.x - g_worldLoadCenter[0];
+        const float dy = placement->position.y - g_worldLoadCenter[1];
+        const float dz = placement->position.z - g_worldLoadCenter[2];
+        const float squared = dy * dy + dx * dx + dz * dz;
+        const float distance = SquareRoot(squared);
 
-      if (distance > 200.0f) {
-        g_deferredWorldModels.push_back({distance, placement});
-        ++placementIt;
-        continue;
+        if (distance > 200.0f) {
+          g_deferredWorldModels.push_back({distance, placement});
+          ++placementIt;
+          continue;
+        }
       }
 
       auto* modelRes = static_cast<C3dModelRes*>(ResourceMgr::Instance().Load(placement->model));
@@ -256,7 +271,7 @@ void CWorld::InitWorld() {
 
       modelRes->RegisterMovies(placement->position);
 
-      if (!modelRes->FindNode(placement->node) && modelRes->nodes.front() == nullptr) {
+      if (!modelRes->FindNode(placement->node) && (modelRes->nodes.empty() || !modelRes->nodes.front())) {
         ++placementIt;
         continue;
       }
@@ -267,6 +282,10 @@ void CWorld::InitWorld() {
         actor = new C3dActorV1;
       } else if (modelRes->major == 2) {
         actor = new C3dActorV2;
+      }
+      if (!actor) {
+        ++placementIt;
+        continue;
       }
 
       actor->CopyVolumes(modelRes->volumes);
@@ -285,11 +304,14 @@ void CWorld::InitWorld() {
     }
 
     this->InitializeSpatial();
-    this->LoadMapEffects();
-
+    if (initializePlayer) {
+      this->LoadMapEffects();
+    }
     this->ground->InitializeLighting();
-
     this->published = static_cast<int>(this->models.size());
+    if (!initializePlayer) {
+      return true;
+    }
 
     DWORD threadId;
     hObject = CreateThread(nullptr, 0, &CWorld::LoadDeferredModels, this, 0, &threadId);
@@ -301,7 +323,10 @@ void CWorld::InitWorld() {
     this->player = new CPlayer();
     this->objects.push_back(this->player);
     g_session.m_whisperOption0 = 0;
-  } else {
+    return true;
+  }
+  if (initializePlayer) {
     ShowErrorDialog("\xb8\xca\xc0\xcc \xbf\xbe \xb9\xf6\xc1\xaf\xc0\xd4\xb4\xcf\xb4\xd9", 0);
   }
+  return false;
 }

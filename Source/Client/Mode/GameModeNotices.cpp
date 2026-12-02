@@ -18,7 +18,10 @@
 #include "Client/Mode/ModeEvents.h"
 #include "Client/Mode/ModeMgr.h"
 #include "Client/Replay/Replay.h"
+#ifndef KOERO_LEGACY
 #include "Client/Stove/StoveMgr.h"
+#endif
+
 #include "Client/Session/Session.h"
 #include "Contents/Actors/ActorStateFlags.h"
 #include "Contents/Actors/GameActor.h"
@@ -4960,6 +4963,7 @@ void CGameMode::ReceiveMapProperty(const unsigned char* data) {
   GetRagConnection().Send(GetRagConnection().GetPacketSize(request.id), &request);
 }
 
+#ifndef KOERO_LEGACY
 #pragma pack(push, 1)
 struct StovePurchaseResultPacket {
   /* 0000 */ std::int16_t id;
@@ -5024,6 +5028,7 @@ void CGameMode::ReceiveStovePurchaseResult(const unsigned char* data) {
   }
 }
 
+#endif
 #pragma pack(push, 1)
 struct OngoingQuestListPacket {
   /* 0000 */ std::int16_t id;

@@ -4396,7 +4396,9 @@ void CPlayer::Initialize() {
     g_session.m_accessory2, g_session.m_accessory3,
     g_session.m_headPalette, g_session.m_bodyStyle, g_session.m_jobFlags
   );
+#ifndef KOERO_LEGACY
   this->SetSprRobe(g_session.m_robe, 0);
+#endif
   if (g_session.playerAppearanceState != 0) {
     const int value = g_session.playerAppearanceState;
     this->SendMsg(nullptr, AM_STATUS_CHANGE, EFST_DRESS_UP, 1, value, 0, 0, 0);

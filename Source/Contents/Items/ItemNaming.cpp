@@ -667,6 +667,37 @@ __declspec(noinline) void LoadItemNameTables() {
     tokens.reserve(20000);
   }
 
+#ifdef KOERO_LEGACY
+  const auto pairs = [&tokens](const char* path, auto assign) {
+    if (!g_tableStorage.LoadTokens(tokens, path, COMMON_OBJECT_TOKENS_HASH)) {
+      return;
+    }
+    for (std::size_t i = 1; i < tokens.size(); i += 2) {
+      auto& desc = EnsureItemDescription(std::atoi(tokens[i - 1]), g_itemDescriptions);
+      assign(desc, tokens[i]);
+    }
+  };
+  pairs("num2itemdisplaynametable.txt", [](auto& desc, const char* value) { desc.unidentifiedName = value; });
+  pairs("idnum2itemdisplaynametable.txt", [](auto& desc, const char* value) { desc.identifiedName = value; });
+  pairs("num2itemresnametable.txt", [](auto& desc, const char* value) { desc.unidentifiedResource = value; });
+  pairs("idnum2itemresnametable.txt", [](auto& desc, const char* value) { desc.identifiedResource = value; });
+  pairs("itemslottable.txt", [](auto& desc, const char* value) { desc.slots = std::atoi(value); });
+  const auto descriptions = [&tokens](const char* path, bool identified) {
+    if (!g_tableStorage.LoadTokens(tokens, path, COMMON_OBJECT_TOKENS_HASH_OR_LINE)) {
+      return;
+    }
+    ITEM_DESC* item = nullptr;
+    for (char* text : tokens) {
+      if (text && IsDecimalText(text)) {
+        item = &EnsureItemDescription(std::atoi(text), g_itemDescriptions);
+      } else if (item && text && *text) {
+        (identified ? item->identifiedDescription : item->unidentifiedDescription).push_back(text);
+      }
+    }
+  };
+  descriptions("num2itemdesctable.txt", false);
+  descriptions("idnum2itemdesctable.txt", true);
+#else
   unsigned char loaded = 0;
   const char* itemFiles[2] = {"item.txt", "eventItem.txt"};
 
@@ -803,6 +834,8 @@ __declspec(noinline) void LoadItemNameTables() {
       desc.identifiedResource = token[1];
     }
   }
+
+#endif
 
   g_tableStorage.LoadTokens(tokens, "itemSlotTable.txt", COMMON_OBJECT_TOKENS_HASH);
   for (std::vector<char*>::iterator token = tokens.begin(); token != tokens.end(); token += 2) {

@@ -1,3 +1,6 @@
+#ifdef KOERO_LEGACY
+#include "Client/Application/KoeRODiagnostics.h"
+#endif
 #include "Network/Packets/NoticeEnums.h"
 #include "Client/Mode/ModeDragState.h"
 #include "Contents/Effects/Core/EffectTypes.h"
@@ -6125,6 +6128,7 @@ HANDLE g_embedFontFiles;
 // OFFSET: 0x00DD9D50
 // FUNCTION: fn_23337
 void CSession::InitClientData() {
+#ifndef KOERO_LEGACY
   if (!g_itemInfoMgr->Load()) {
     const char* caption = OBFUSCATE_TEXT("Error", 0xCD8F077123FB7D6FULL);
     const char* message = OBFUSCATE_TEXT("ItemInfo file Init", 0x23BBD58F8B5FF5C9ULL);
@@ -6150,16 +6154,23 @@ void CSession::InitClientData() {
     MessageBoxA(nullptr, message, caption, 0);
   }
 
+#else
+  LogKoeROPhase("legacy-item-txt");
+  LogKoeROPhase("disabled-special-popup-rune-and-tip-box");
+#endif
   static_cast<void>(CSimpleStringMgr::Create());
   static_cast<void>(CCashEmotionMgr::Initialize());
   srand(static_cast<unsigned int>(_time32(nullptr)));
   this->UpdateRandomStats();
   this->LoadSessionTables();
+#ifndef KOERO_LEGACY
   static_cast<void>(g_mapInfoMgr->LoadScript());
 
+#endif
   CGameSettingsMgr* settings = Singleton<CGameSettingsMgr>::GetInstance();
   static_cast<void>(settings->LoadSettings());
   this->LoadOptionInfo();
+#ifndef KOERO_LEGACY
   this->LoadDamageSkinSettings();
 
   if (g_serviceType == ServiceKorea) {
@@ -6175,6 +6186,9 @@ void CSession::InitClientData() {
     LoadEmbedFont(&g_embedFontFiles, "RixMagic_10.eot", 0);
     LoadEmbedFont(&g_embedFontFiles, "RixJJangu_10.eot", 0);
   }
+#else
+  LogKoeROPhase("disabled-damage-skin-and-external-fonts");
+#endif
 }
 
 // OFFSET: 0x006B6F10

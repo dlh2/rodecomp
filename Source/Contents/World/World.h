@@ -76,6 +76,7 @@ public:
   void AddPcPosUnindexedFromCell(std::uint32_t aid, const int* cell);
   float ActorCellKey(const CellFloatPos& cell) const;
   void InitWorld();
+  bool InitWorld(bool initializePlayer);
   void InitializeSpatial();
   bool RemoveActor(CGameObject* object);
   void RemoveObject(CGameObject* object);

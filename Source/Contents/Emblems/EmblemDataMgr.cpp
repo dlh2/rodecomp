@@ -1,3 +1,4 @@
+#include "Network/Http/CURLMgr.h"
 #include "Contents/Async/AsyncWorkMgr.h"
 #include "Contents/Emblems/EmblemDataMgr.h"
 #include "Client/Session/Session.h"
@@ -77,7 +78,7 @@ void CEmblemDataMgr::Download(std::uint32_t guildId, std::uint32_t version) {
 // OFFSET: 0x005EB410
 // FUNCTION: fn_03973
 bool CEmblemDataMgr::Upload(std::uint32_t guildId, std::string path) {
-  if (this->m_uploading == true) {
+  if (!g_curlMgr || this->m_uploading == true) {
     return false;
   }
 
