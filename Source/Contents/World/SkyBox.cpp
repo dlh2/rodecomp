@@ -60,9 +60,6 @@ struct SkyVertex : RenderVertex {
 };
 }
 
-// GLOBAL: gl_25991
-float g_skyBoxHeight = 1200.0f;
-
 // OFFSET: 0x0075DC00
 // FUNCTION: fn_08044
 CLensFlare::CLensFlare() : m_position{0.0f, 0.0f, 0.0f} {
@@ -191,7 +188,7 @@ static __forceinline void DrawSkyFace(const char* textureName, const SkyCubeVert
 // FUNCTION: fn_45842
 void CSkyBox::Render(const matrix& camera, const vector3d& position, float rotation, float, vector3d eye, vector3d target) {
   vector3d actorPosition = position;
-  actorPosition.y += g_skyBoxHeight;
+  actorPosition.y += 1200.0f;
   this->m_actor->SetPosition(actorPosition);
   this->m_actor->Update();
   this->m_actor->Draw(camera.values, true);
@@ -423,19 +420,16 @@ __declspec(noinline) void CLensFlare::Update(float unused, vector3d eye, vector3
   center.y = view.y * 1.01f + origin.y;
   center.z = view.z * 1.01f + origin.z;
 
-  inverse = 1.0f / SquareRoot(view.y * view.y + view.x * view.x + view.z * view.z);
-  const float viewX = view.x * inverse;
-  const float viewY = view.y * inverse;
+  const float viewInverse = 1.0f / SquareRoot(view.y * view.y + view.x * view.x + view.z * view.z);
+  const float viewX = view.x * viewInverse;
+  const float viewY = view.y * viewInverse;
   const float difference = viewX - viewY;
   const float sum = viewY + viewX;
   const float scale = SquareRoot(sum * sum + difference * difference);
 
   for (int i = 0; i < 12; ++i) {
     FlareElement& element = this->m_elements[i];
-    auto& position = element.position;
-    position.y = element.distance * light.y + center.y;
-    position.z = element.distance * light.z + center.z;
-    position.x = element.distance * light.x + center.x;
+    element.position = vector3d{element.distance * light.x + center.x, element.distance * light.y + center.y, element.distance * light.z + center.z};
     element.scaledSize = scale * element.size;
   }
 }

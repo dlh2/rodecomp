@@ -4,17 +4,14 @@
 #include "Render/Projection/RenderProjection.h"
 #include "Utility/Math/AffineMatrix.h"
 
-// GLOBAL: gl_26017
-float g_effectHoverLowerY = -4.0f;
-
 // GLOBAL: gl_26018
 float g_effectHoverUpperY = -0.5f;
 
 // GLOBAL: gl_26019
 float g_effectHoverAlphaScale = -100.0f;
 
-// GLOBAL: gl_26020
-float g_effectHoverBaseAlpha = 50.0f;
+// GLOBAL: gl_26164
+float g_standingPanelHalfWidthNegative = -0.47f;
 
 // OFFSET: 0x00BF4630
 // FUNCTION: fn_19995
@@ -190,18 +187,18 @@ void CEffectPrim::RenderStandingPanels(matrix& wtm) {
     dist = this->state.slots[ec].distance;
     cs = g_cosTable[this->state.slots[ec].rotStart];
     sn = g_sinTable[this->state.slots[ec].rotStart];
-    vec1.x = cs * (dist * 0.47f) - sn * g_heightSpeedSign;
+    vec1.x = cs * dist * 0.47f - sn * g_heightSpeedSign;
     vec1.y = dist * -0.0f;
-    vec1.z = sn * (dist * 0.47f) + cs * g_heightSpeedSign;
-    vec2.x = cs * (dist * -0.47f) - sn * g_heightSpeedSign;
-    vec2.y = dist * -0.0f;
-    vec2.z = sn * (dist * -0.47f) + cs * g_heightSpeedSign;
-    vec3.x = cs * (dist * -0.47f) - sn * g_heightSpeedSign;
+    vec1.z = sn * dist * 0.47f + cs * g_heightSpeedSign;
+    vec2.x = cs * dist * g_standingPanelHalfWidthNegative - sn * g_heightSpeedSign;
+    vec2.y = vec1.y;
+    vec2.z = sn * dist * g_standingPanelHalfWidthNegative + cs * g_heightSpeedSign;
+    vec3.x = vec2.x;
     vec3.y = dist * -0.6f;
-    vec3.z = sn * (dist * -0.47f) + cs * g_heightSpeedSign;
-    vec4.x = cs * (dist * 0.47f) - sn * g_heightSpeedSign;
-    vec4.y = dist * -0.6f;
-    vec4.z = sn * (dist * 0.47f) + cs * g_heightSpeedSign;
+    vec3.z = vec2.z;
+    vec4.x = vec1.x;
+    vec4.y = vec3.y;
+    vec4.z = vec1.z;
     this->RenderTeiRect(&rpCnt, this->state.slots[ec].alphaB, vec1, vec2, vec3, vec4, wtm, 1, static_cast<char>(this->state.slots[ec].process % 27) + 60, 0, 255, 255, 255, 0.0f, 1.0f, 0.0f, 1.0f, 0);
   }
 }
@@ -276,8 +273,8 @@ void CEffectPrim::RenderHoverSquares(matrix& wtm) {
     vec4.y = slot.vecBPre.y + y4;
     vec4.z = slot.vecBPre.z + z4;
     int alpha = 50;
-    if (vec1.y < g_effectHoverLowerY) {
-      alpha = static_cast<int>((vec1.y + g_effectIconRadius) * 15.0f + g_effectHoverBaseAlpha);
+    if (vec1.y < (-4.0f)) {
+      alpha = static_cast<int>((vec1.y + g_effectIconRadius) * 15.0f + 50.0f);
     }
     if (g_effectHoverUpperY < vec1.y) {
       alpha = static_cast<int>(vec1.y * g_effectHoverAlphaScale);
@@ -299,8 +296,8 @@ void CEffectPrim::RenderHoverSquares(matrix& wtm) {
     vec4.y = slot.vecBNow.y + y4;
     vec4.z = slot.vecBNow.z + z4;
     alpha = 50;
-    if (vec1.y < g_effectHoverLowerY) {
-      alpha = static_cast<int>((vec1.y + g_effectIconRadius) * 15.0f + g_effectHoverBaseAlpha);
+    if (vec1.y < (-4.0f)) {
+      alpha = static_cast<int>((vec1.y + g_effectIconRadius) * 15.0f + 50.0f);
     }
     if (g_effectHoverUpperY < vec1.y) {
       alpha = static_cast<int>(vec1.y * g_effectHoverAlphaScale);
@@ -322,8 +319,8 @@ void CEffectPrim::RenderHoverSquares(matrix& wtm) {
     vec4.y = slot.vecTPre.y + y4;
     vec4.z = slot.vecTPre.z + z4;
     alpha = 50;
-    if (vec1.y < g_effectHoverLowerY) {
-      alpha = static_cast<int>((vec1.y + g_effectIconRadius) * 15.0f + g_effectHoverBaseAlpha);
+    if (vec1.y < (-4.0f)) {
+      alpha = static_cast<int>((vec1.y + g_effectIconRadius) * 15.0f + 50.0f);
     }
     if (g_effectHoverUpperY < vec1.y) {
       alpha = static_cast<int>(vec1.y * g_effectHoverAlphaScale);
@@ -345,8 +342,8 @@ void CEffectPrim::RenderHoverSquares(matrix& wtm) {
     vec4.y = slot.vecTNow.y + y4;
     vec4.z = slot.vecTNow.z + z4;
     alpha = 50;
-    if (vec1.y < g_effectHoverLowerY) {
-      alpha = static_cast<int>((vec1.y + g_effectIconRadius) * 15.0f + g_effectHoverBaseAlpha);
+    if (vec1.y < (-4.0f)) {
+      alpha = static_cast<int>((vec1.y + g_effectIconRadius) * 15.0f + 50.0f);
     }
     if (g_effectHoverUpperY < vec1.y) {
       alpha = static_cast<int>(vec1.y * g_effectHoverAlphaScale);

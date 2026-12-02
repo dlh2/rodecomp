@@ -108,6 +108,11 @@ struct MiniMapTooltip {
   /* 0018 */ int windowId;
 };
 
+struct MiniMapIllustration {
+  /* 0000 */ int id;
+  /* 0004 */ std::string text;
+};
+
 struct MinimapMarker {
   /* 0000 */ std::int16_t x;
   /* 0002 */ std::int16_t y;
@@ -208,8 +213,7 @@ public:
   /* 0410 */ int skillAttackRange;
   /* 0414 */ int skillUseLevel;
   /* 0418 */ unsigned char ignoreSkillInterval;
-  /* 041C */ int miniMapTooltipId;
-  /* 0420 */ std::string miniMapTooltipText;
+  /* 041C */ MiniMapIllustration miniMapIllustration;
   /* 0438 */ std::string lastChat;
   /* 0450 */ int sameChatRepeatCount;
   /* 0454 */ int serverTimeSyncCount;
@@ -272,7 +276,7 @@ public:
   void RequestPlayerAction(int target, int argument);
   void UpdateLoopSounds();
   void AddSceneObject(CGameObject* object);
-  void SendMousePointerPosition(float x, float y, int value);
+  __declspec(noinline) void SendMousePointerPosition(float x, float y, int value);
   void InitializeChatLog();
   void WriteChatLog(const char* text);
   bool IsEffectId990Group(int id);
@@ -307,7 +311,7 @@ public:
   std::string LocationText();
   bool HasInventoryItem(int id);
   bool HasResurrectionItem();
-  void SendMousePointerState(int value);
+  __declspec(noinline) void SendMousePointerState(int value);
   void ShowSpecialPopup(int popupId);
   void ReceiveZoneServerChange(const unsigned char* packet);
   void ReceiveZoneServerChange(const char* mapName, std::int16_t x, std::int16_t y, int ip, std::int16_t port);
@@ -671,6 +675,7 @@ public:
   void SpawnArrowEffect(const vector3d* source, std::uint32_t target, float speed, int job);
   void SpawnArrowEffectToPosition(const vector3d* source, const vector3d* target, float speed);
   void UnusedArrowStub(int a, int b, int c, int d, int e, int f, int g, int h, int i, int j);
+  void LaunchBulletSpriteEffect(const vector3d* position, int actorId, float scale, int job);
   bool UpdateReplayPause(bool resume);
   void SendSyncRequest(bool force);
   void ReceiveCharacterRenameResult(const unsigned char* packet);
@@ -884,6 +889,7 @@ public:
   void ReceiveVendingItemSoldNow(const unsigned char* data);
   void ProcessBuyingStorePurchase(int updateTime, int itemId, int amount, int zeny, int zenyLimit, int charId);
   void ReceiveBuyingStorePurchase(const unsigned char* packet);
+  void ReceiveNotifyHpToGroupmR2(const unsigned char* packet);
   void ReceiveFriendAddResult(const unsigned char* data);
   void ReceiveNavigation(const unsigned char* packet);
   void ReceiveNotifyGroundSkill(const unsigned char* packet);
@@ -1043,7 +1049,6 @@ bool LaunchLuaSkillEffect(int skillId, int level, CGameActor* source, CGameActor
 void LaunchRollingCutterEffect(CGameActor* actor);
 void LaunchSkillCastEffect(CGameMode* mode, CGameActor* source, CGameActor* target, std::uint32_t targetAid, std::uint16_t skillId, short x, short y, int delay);
 void LaunchSkillActorEffect(CGameActor* actor, short x, short y, std::uint16_t skillId, int delay, int effectId);
-void __stdcall LaunchBulletSpriteEffect(const vector3d* position, int actorId, float scale, int job);
 void DecodeSrcDst(const unsigned char* packed, int* srcX, int* srcY, int* dstX, int* dstY, int* subX, int* subY);
 
 #if defined(_WIN32) && !defined(_WIN64)

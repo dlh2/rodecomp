@@ -897,24 +897,18 @@ bool UIWindow::CalculateUIPosNearSide(UIWindow* anchor) {
     return false;
   }
 
-  const auto screenPosition = [](const UIWindow* window, int bounds[4]) {
-    int x = window->geometry.x;
-    int y = window->geometry.y;
+  const auto screenPosition = [](const UIWindow* window) {
+    POINT position{window->geometry.x, window->geometry.y};
     for (const UIWindow* parent = window->parent; parent; parent = parent->parent) {
-      x += parent->geometry.x;
-      y += parent->geometry.y;
+      position.x += parent->geometry.x;
+      position.y += parent->geometry.y;
     }
-    bounds[0] = x;
-    bounds[1] = y;
+    return position;
   };
-  int windowBounds[4];
-  int anchorBounds[4];
-  screenPosition(this, windowBounds);
-  screenPosition(anchor, anchorBounds);
-  anchorBounds[2] = anchorBounds[0] + anchor->geometry.width;
-  windowBounds[2] = windowBounds[0] + this->geometry.width;
-  windowBounds[3] = windowBounds[1] + this->geometry.height;
-  anchorBounds[3] = anchorBounds[1] + anchor->geometry.height;
+  const POINT windowPos = screenPosition(this);
+  const POINT anchorPos = screenPosition(anchor);
+  int windowBounds[4] = {windowPos.x, windowPos.y, this->geometry.width + windowPos.x, this->geometry.height + windowPos.y};
+  int anchorBounds[4] = {anchorPos.x, anchorPos.y, anchor->geometry.width + anchorPos.x, anchor->geometry.height + anchorPos.y};
   if (!WindowBoundsOverlap(windowBounds, anchorBounds)) {
     return false;
   }
@@ -1348,8 +1342,9 @@ void UIWindow::DrawShadowedText(
 // FUNCTION: fn_17023
 void UIWindow::DrawFormattedText(int x, int y, const std::string& text, int width, int align, int family, int height, std::uint32_t color, unsigned char bold) {
   const int textWidth = this->FormattedTextWidth(text, family, height, bold);
-  if (!width) {
-    width = textWidth;
+  int drawWidth = width;
+  if (!drawWidth) {
+    drawWidth = textWidth;
   }
 
   int drawX = x;
@@ -1358,12 +1353,12 @@ void UIWindow::DrawFormattedText(int x, int y, const std::string& text, int widt
     drawX -= textWidth;
     break;
   case TA_CENTER:
-    drawX = static_cast<int>((width - textWidth) * g_depthAverageHalf + drawX);
+    drawX = static_cast<int>((drawWidth - textWidth) * g_depthAverageHalf + drawX);
     break;
   }
 
-  unsigned char currentBold = bold;
   int offset = 0;
+  unsigned char currentBold = bold;
   const char* current = text.c_str();
   const char* const end = current + std::strlen(current);
 
@@ -1406,7 +1401,7 @@ void UIWindow::DrawFormattedText(int x, int y, const std::string& text, int widt
     }
 
     offset += advance;
-    if (offset > width) {
+    if (offset > drawWidth) {
       break;
     }
 
@@ -1744,6 +1739,37 @@ const std::string UIWindow::DisplayQuestTextTag(const std::string& text) {
   return DisplayTextTag(text, g_questTagBegin, g_questTagEnd);
 }
 
+// OFFSET: 0x00A7F660
+// FUNCTION: fn_16966
+const std::string UIWindow::DisplayTextTag(const std::string& source, const std::string& begin, const std::string& end) {
+  std::string text = source;
+  int position = static_cast<int>(text.find(begin));
+
+  if (position == -1) {
+    return source;
+  }
+
+  std::string result("");
+
+  do {
+    if (position > 0) {
+      result += text.substr(0, position);
+    }
+
+    position += static_cast<int>(begin.size());
+    std::string tail = text.substr(position);
+    const int close = static_cast<int>(tail.find(end));
+
+    if (close != -1) {
+      result += tail.substr(0, close);
+      text = tail.substr(close + end.size());
+      position = static_cast<int>(text.find(begin));
+    }
+  } while (position != -1);
+
+  return result + text;
+}
+
 // OFFSET: 0x00A7FE50
 // FUNCTION: fn_16967
 const std::string UIWindow::DisplayTipBoxTextTag(const std::string& text) {
@@ -1754,66 +1780,97 @@ const std::string UIWindow::DisplayTipBoxTextTag(const std::string& text) {
 // FUNCTION: fn_16977
 std::string UIWindow::FitDisplayText(int width, const char* text, int family, int height, unsigned char bold) {
   std::string display = DisplayUrlTextTag(text);
-  display = DisplayTextTag(display, g_naviTagBegin, g_naviTagEnd);
-  display = DisplayTextTag(display, g_tipBoxTagBegin, g_tipBoxTagEnd);
-  display = DisplayTextTag(display, g_itemTagBegin, g_itemTagEnd);
-  display = RemoveTextLinkInfo(display);
-
-  if (g_windowMgr.chatWnd) {
-    display = g_windowMgr.chatWnd->ConvertChat(std::move(display));
+  {
+    const std::string label = DisplayNavigationTextTag(display);
+    display = label;
   }
-
-  NavigationLinkParser* const parser = g_navigationLinkParser;
-  display = parser->DisplayNavigationLink(display);
-  display = DisplayTextTag(display, g_questTagBegin, g_questTagEnd);
-
-  int extent = this->TextWidth(display.c_str(), display.size(), family, height, bold, 0);
-  this->TextWidth("...", 3, family, height, bold, 0);
-
-  if (width >= extent) {
-    return display;
+  {
+    const std::string label = DisplayTipBoxTextTag(display);
+    display = label;
   }
-
-  std::string fitted(display);
-  std::wstring remaining(ATL::CA2WEX<128>(display.c_str(), CP_THREAD_ACP));
-
-  do {
-    if (remaining.size() <= 1) {
-      fitted = std::string(ATL::CW2AEX<128>(remaining.c_str(), CP_THREAD_ACP)) + "...";
-      return fitted;
-    }
-
-    const std::size_t length = remaining.size();
-    std::size_t newLength;
-    if ((remaining[length - 2] & 0x80) != 0 && (remaining[length - 1] & 0x80) != 0) {
-      newLength = length - 2;
-    } else {
-      newLength = length - 1;
-    }
-    remaining.resize(newLength);
-
-    fitted = std::string(ATL::CW2AEX<128>(remaining.c_str(), CP_THREAD_ACP)) + "...";
-    extent = this->TextWidth(fitted.c_str(), 0, family, height, bold, 0);
-  } while (width < extent);
-
-  return fitted;
-}
-
-// OFFSET: 0x00A81400
-// FUNCTION: fn_16978
-std::string UIWindow::FitVerticalDisplayText(int height, const char* text, int family, int fontHeight, unsigned char bold) {
-  std::string display = DisplayUrlTextTag(text);
-  display = DisplayNavigationTextTag(display);
-  display = DisplayTipBoxTextTag(display);
-  display = DisplayItemTextTag(display);
-  display = RemoveTextLinkInfo(display);
+  {
+    const std::string label = DisplayItemTextTag(display);
+    display = label;
+  }
+  {
+    const std::string label = RemoveTextLinkInfo(display);
+    display = label;
+  }
 
   if (g_windowMgr.chatWnd) {
     display = g_windowMgr.chatWnd->ConvertChat(display);
   }
 
   display = g_navigationLinkParser->DisplayNavigationLink(display);
-  display = DisplayQuestTextTag(display);
+  {
+    const std::string label = DisplayQuestTextTag(display);
+    display = label;
+  }
+
+  int extent = this->TextWidth(display.c_str(), 0, family, height, bold, 0);
+  this->TextWidth("...", 3, family, height, bold, 0);
+
+  if (width >= extent) {
+    return display;
+  } else {
+    std::string fitted(display);
+    std::wstring remaining(ATL::CA2WEX<128>(display.c_str(), CP_THREAD_ACP));
+
+    while (width < extent) {
+      if (remaining.size() <= 1) {
+        fitted = std::string(ATL::CW2AEX<128>(remaining.c_str(), CP_THREAD_ACP)) + "...";
+        break;
+      }
+
+      if (remaining.size() >= 2) {
+        std::size_t length;
+        if ((remaining[remaining.size() - 2] & 0x80) != 0 && (remaining[remaining.size() - 1] & 0x80) != 0) {
+          length = remaining.size() - 2;
+        } else {
+          length = remaining.size() - 1;
+        }
+
+        remaining.resize(length);
+      }
+
+      fitted = std::string(ATL::CW2AEX<128>(remaining.c_str(), CP_THREAD_ACP)) + "...";
+      extent = this->TextWidth(fitted.c_str(), 0, family, height, bold, 0);
+    }
+
+    return fitted;
+  }
+}
+
+// OFFSET: 0x00A81400
+// FUNCTION: fn_16978
+std::string UIWindow::FitVerticalDisplayText(int height, const char* text, int family, int fontHeight, unsigned char bold) {
+  std::string display = DisplayUrlTextTag(text);
+  {
+    const std::string label = DisplayNavigationTextTag(display);
+    display = label;
+  }
+  {
+    const std::string label = DisplayTipBoxTextTag(display);
+    display = label;
+  }
+  {
+    const std::string label = DisplayItemTextTag(display);
+    display = label;
+  }
+  {
+    const std::string label = RemoveTextLinkInfo(display);
+    display = label;
+  }
+
+  if (g_windowMgr.chatWnd) {
+    display = g_windowMgr.chatWnd->ConvertChat(display);
+  }
+
+  display = g_navigationLinkParser->DisplayNavigationLink(display);
+  {
+    const std::string label = DisplayQuestTextTag(display);
+    display = label;
+  }
 
   if (height >= this->VerticalTextHeight(display.c_str(), display.size(), family, fontHeight, bold)) {
     return display;
@@ -1901,11 +1958,13 @@ void UIWindow::WrapTextWithBreaks(const char* text, std::vector<std::string>* li
     const char* current = start;
     do {
       const int previous = bytes;
-      const char* next = g_serverLanguage->NextChar(current, static_cast<int>(end - current));
-      const int characterBytes = static_cast<int>(next - current);
+      const char* last = current;
+      current = g_serverLanguage->NextChar(last, static_cast<int>(end - last));
+      const int characterBytes = static_cast<int>(current - last);
+      const int characterWidth = this->TextWidth(last, characterBytes, 0, 12, 0, 0);
       bytes += characterBytes;
-      lineWidth += this->TextWidth(current, characterBytes, 0, 12, 0, 0);
-      if (characterBytes == 1 && *current == '\r') {
+      lineWidth += characterWidth;
+      if (characterBytes == 1 && *last == '\r') {
         newline = true;
         ++bytes;
         break;
@@ -1914,7 +1973,6 @@ void UIWindow::WrapTextWithBreaks(const char* text, std::vector<std::string>* li
         bytes = previous;
         break;
       }
-      current = next;
     } while (current < end);
 
     if (bytes > 0) {
@@ -1955,47 +2013,49 @@ void UIWindow::WrapPixelText(const char* text, std::vector<std::string>& lines, 
     ++row;
 
     int extent = 0;
+    int step = 0;
     int count = 0;
     const char* begin = text + offset;
-    const char* end = begin + std::strlen(begin);
+    const char* end = text + std::strlen(begin) + offset;
     const char* current = begin;
     bool newline = false;
 
-    for (int step = 0; current < end;) {
+    for (; current < end;) {
+      newline = false;
+      const int previous = count;
       if (step > 1000) {
         break;
       }
       ++step;
+      const char* glyphStart = current;
+      current = g_serverLanguage->NextChar(glyphStart, static_cast<int>(end - glyphStart));
+      const int length = static_cast<int>(current - glyphStart);
 
-      const int previous = count;
-      const char* next = g_serverLanguage->NextChar(current, static_cast<int>(end - current));
-      const int length = static_cast<int>(next - current);
-
-      extent = (extent + this->TextWidth(current, length, 0, 12, 0, 0));
+      extent = (extent + this->TextWidth(glyphStart, length, 0, 12, 0, 0));
       count = (count + length);
 
-      if (length == 1 && (*current == '\r' || *current == '\n')) {
+      if (length == 1 && (*glyphStart == '\r' || *glyphStart == '\n')) {
         this->TextWidth("\n", 1, 0, 12, 0, 0);
         newline = true;
 
-        if (current + 1 < end && current[1] == '\n') {
+        if (glyphStart + 1 < end && glyphStart[1] == '\n') {
           ++count;
         }
 
         break;
       }
 
-      if (*current == '^') {
-        const unsigned char red = static_cast<unsigned char>(g_hexDigits[current[1]] * 16 + g_hexDigits[current[2]]);
-        const unsigned char blue = static_cast<unsigned char>(g_hexDigits[current[5]] * 16 + g_hexDigits[current[6]]);
-        const unsigned char green = static_cast<unsigned char>(g_hexDigits[current[3]] * 16 + g_hexDigits[current[4]]);
-        const std::uint32_t color = red | (green << 8) | (blue << 16);
+      if (*glyphStart == '^') {
+        const unsigned char blue = static_cast<unsigned char>(g_hexDigits[glyphStart[5]] * 16 + g_hexDigits[glyphStart[6]]);
+        const unsigned char green = static_cast<unsigned char>(g_hexDigits[glyphStart[3]] * 16 + g_hexDigits[glyphStart[4]]);
+        const unsigned char red = static_cast<unsigned char>(g_hexDigits[glyphStart[1]] * 16 + g_hexDigits[glyphStart[2]]);
+        const std::uint32_t color = (((blue << 8) | green) << 8) | red;
 
         if (color != 0) {
           extent = (extent - this->TextWidth("^000000", 7, 0, 12, 0, 0));
         } else {
           char* code = new char[8];
-          std::memcpy(code, current, 7);
+          std::memcpy(code, glyphStart, 7);
           code[7] = '\0';
 
           if (std::strcmp(code, "^000000") == 0) {
@@ -2006,13 +2066,13 @@ void UIWindow::WrapPixelText(const char* text, std::vector<std::string>& lines, 
         }
       }
 
-      if (*current == '[') {
-        const auto* close = _mbsstr(reinterpret_cast<const unsigned char*>(current), reinterpret_cast<const unsigned char*>("]"));
+      if (*glyphStart == '[') {
+        const auto* close = _mbsstr(reinterpret_cast<const unsigned char*>(glyphStart), reinterpret_cast<const unsigned char*>("]"));
 
         if (close) {
-          const int bracketBytes = static_cast<int>(reinterpret_cast<const char*>(close) - current) + 1;
-          const int bracketWidth = this->TextWidth(current, bracketBytes, 0, 12, 0, 0);
-          const int characterWidth = this->TextWidth(current, length, 0, 12, 0, 0);
+          const int bracketBytes = static_cast<int>(reinterpret_cast<const char*>(close) - glyphStart) + 1;
+          const int bracketWidth = this->TextWidth(glyphStart, bracketBytes, 0, 12, 0, 0);
+          const int characterWidth = this->TextWidth(glyphStart, length, 0, 12, 0, 0);
 
           if (((extent + bracketWidth) - characterWidth) > width && bracketWidth <= width) {
             count = previous;
@@ -2025,8 +2085,6 @@ void UIWindow::WrapPixelText(const char* text, std::vector<std::string>& lines, 
         count = previous;
         break;
       }
-
-      current = next;
     }
 
     if (count <= 0) {
@@ -2289,7 +2347,7 @@ static __forceinline bool FitSpriteFrame(const ActionFrame* frame, const CSprRes
   }
 
   *scale = fit;
-  if (fit == 1.0) {
+  if (1.0 == *scale) {
     *x = originX - static_cast<int>(static_cast<float>(width - spanX) * -0.5f);
     *y = originY - static_cast<int>(static_cast<float>(height - spanY) * -0.5f);
     return true;
@@ -2316,46 +2374,6 @@ bool UIWindow::FitSprite(const ActionFrame* frame, const CSprRes* sprite, int wi
   return true;
 }
 
-// OFFSET: 0x005C27E0
-// FUNCTION: fn_03535
-UIListBox_NaviSearch::UIListBox_NaviSearch() : UIListBox() {
-}
-
-// OFFSET: 0x005C3340
-// FUNCTION: fn_03554
-void UIListBox_NaviSearch::Clear() {
-  UIListBox::Clear();
-  this->icons.clear();
-}
-
-// OFFSET: 0x005C6F20
-// FUNCTION: fn_03593
-void UIListBox_NaviSearch::OnLBtnDblClk(int, int) {
-}
-
-// OFFSET: 0x005C6F40
-// FUNCTION: fn_03595
-void UIListBox_NaviSearch::OnLBtnDown(int x, int y) {
-  this->selected = this->LineAt(x, y);
-  if (this->selected != -1) {
-    this->parent->SendMsg(this, UM_COMMAND, this->geometry.id, this->selected, 0, 0);
-  }
-
-  this->Invalidate();
-}
-
-// OFFSET: 0x005C7360
-// FUNCTION: fn_03614
-void UIListBox_NaviSearch::OnWheel(int value) {
-  if (this->verticalOverflow != 0) {
-    if (value < 0) {
-      this->SendMsg(this->verticalBar, UM_SCROLLVERT, 6, 0, 0, 0);
-    } else {
-      this->SendMsg(this->verticalBar, UM_SCROLLVERT, -6, 0, 0, 0);
-    }
-  }
-}
-
 // OFFSET: 0x005C7AD0
 // FUNCTION: fn_03622
 void UIListBox_NaviSearch::Resize(int width, int height) {
@@ -2365,207 +2383,6 @@ void UIListBox_NaviSearch::Resize(int width, int height) {
   this->horizontalBar->Resize((width - 13), 12);
   this->horizontalBar->Move(0, (height - 13));
   this->Refresh();
-}
-
-// OFFSET: 0x005C3360
-// FUNCTION: fn_03555
-bool UINavigationV4Wnd::ClearRouteTexts() {
-  for (auto it = this->routeFiles.begin(); it != this->routeFiles.end(); ++it) {
-    it->clear();
-  }
-
-  this->routeFiles.clear();
-  return true;
-}
-
-// OFFSET: 0x005C33E0
-// FUNCTION: fn_03557
-void UINavigationV4Wnd::DrawMapTexture(int x, int y, int size) {
-  if (g_navigationManager.previewTexture) {
-    this->FillRegion(x, y, size, size, 0);
-    const float scale = static_cast<float>(size) / static_cast<float>(g_navigationManager.previewTexture->Width());
-    this->geometry.surface->DrawScaledSurface(
-      x, y, size, size, g_navigationManager.previewTexture, g_navigationManager.previewTexture->Width(), g_navigationManager.previewTexture->Height(), scale, scale, 0xFFFFFFFFu, false, 0, 0, 0,
-      0
-    );
-  }
-}
-
-// OFFSET: 0x005C45D0
-// FUNCTION: fn_03568
-bool UINavigationV4Wnd::IsListShown() const {
-  return this->minimizeCheck->geometry.state != CHECKBOX_UNCHECKED;
-}
-
-// OFFSET: 0x005C4690
-// FUNCTION: fn_03575
-void UINavigationV4Wnd::LayoutWithoutDetails() {
-  this->expandedCloseButton->Move(-1000, -1000);
-  this->maximizeButton->Move(-1000, -1000);
-  this->helpButton->Move((this->geometry.width - 42), 3);
-  this->closeButton->Move((this->geometry.width - 14), 3);
-  this->minimizeButton->Move((this->geometry.width - 28), 3);
-  this->searchType->Move(29, 21);
-  this->searchEdit->Move(94, 21);
-  this->searchButton->Move(207, 21);
-  this->dataButton->Move(236, 21);
-  this->backButton->Move(4, 21);
-  this->roadIconButton->Move(237, 317);
-  this->minimizeCheck->Move(9, 321);
-  this->roadListButton->Move(203, 317);
-  this->summaryLabel->Move(-1000, -1000);
-  this->roadList->Move(-1000, -1000);
-  this->searchList->Move(-1000, -1000);
-  this->filterCheck->Move(-1000, -1000);
-  this->shareButton->Move(-1000, -1000);
-  this->findButton->Move(-1000, -1000);
-  this->moveButton->Move(-1000, -1000);
-  this->Invalidate();
-}
-
-// OFFSET: 0x005C4AE0
-// FUNCTION: fn_03577
-void UINavigationV4Wnd::LayoutWithDetails() {
-  this->expandedCloseButton->Move(-1000, -1000);
-  this->maximizeButton->Move(-1000, -1000);
-  this->helpButton->Move((this->geometry.width - 42), 3);
-  this->closeButton->Move((this->geometry.width - 14), 3);
-  this->minimizeButton->Move((this->geometry.width - 28), 3);
-  this->searchType->Move(29, 21);
-  this->searchEdit->Move(94, 21);
-  this->searchButton->Move(207, 21);
-  this->dataButton->Move(236, 21);
-  this->backButton->Move(4, 21);
-  this->roadIconButton->Move(237, 317);
-  this->minimizeCheck->Move(9, 321);
-  this->roadListButton->Move(203, 317);
-  this->summaryLabel->Move(20, 48);
-  this->roadList->Move(1, 70);
-  this->searchList->Move(139, 166);
-  this->filterCheck->Move(146, 247);
-  this->shareButton->Move(145, 263);
-  this->findButton->Move(207, 263);
-  this->moveButton->Move(145, 288);
-  this->Invalidate();
-}
-
-// OFFSET: 0x005CA060
-// FUNCTION: fn_03639
-void UINavigationV4Wnd::StoreInfo() {
-  NavigationWindowInfo* info = this->info;
-  if (!info) {
-    return;
-  }
-
-  info->width = this->geometry.width;
-  this->info->height = this->geometry.height;
-  const int margin = !this->info->expanded ? 228 : 272;
-  const int maximumX = g_renderer->viewport.width - margin;
-  if (maximumX < this->geometry.x) {
-    this->geometry.x = maximumX;
-  }
-
-  if (this->geometry.x < 0) {
-    this->geometry.x = 0;
-  }
-
-  this->info->x = this->geometry.x;
-  const int maximumY = g_renderer->viewport.height - 338;
-  if (maximumY < this->geometry.y) {
-    this->geometry.y = maximumY;
-  }
-
-  if (this->geometry.y < 0) {
-    this->geometry.y = 0;
-  }
-
-  this->info->y = this->geometry.y;
-}
-
-// OFFSET: 0x005C7140
-// FUNCTION: fn_03597
-void UINavigationroadiconWnd::OnLBtnUp(int x, int y) {
-  int slot = 0;
-  if (y >= 25 && y <= 55) {
-    if (x >= 11 && x <= 41) {
-      slot = 1;
-    } else if (x >= 47 && x <= 77) {
-      slot = 2;
-    } else if (x >= 83 && x <= 113) {
-      slot = 3;
-    } else if (x >= 119 && x <= 149) {
-      slot = 4;
-    }
-  }
-
-  if (slot == 0 && y >= 63 && y <= 91) {
-    if (x >= 11 && x <= 41) {
-      slot = 5;
-    } else if (x >= 47 && x <= 77) {
-      slot = 6;
-    } else if (x >= 83 && x <= 113) {
-      slot = 7;
-    } else if (x >= 119 && x <= 149) {
-      slot = 8;
-    }
-  }
-
-  if (slot != 0) {
-    if (g_windowMgr.navigationWnd) {
-      g_windowMgr.navigationWnd->SendMsg(nullptr, UM_SETCURITEM, slot, 0, 0, 0);
-    }
-
-    const int column = slot > 4 ? slot - 4 : slot;
-    this->icon->Move(column * 36 - 26, slot < 5 ? 24 : 60);
-  }
-
-  this->Invalidate();
-  UIFrameWnd::OnLBtnUp(x, y);
-}
-
-// OFFSET: 0x005C6CC0
-// FUNCTION: fn_03590
-void UIPrivateAirplaneWnd::Paint() {
-  this->DrawBitmap(
-    0, 0, static_cast<CBitmapRes*>(ResourceMgr::Instance().Load(Resolve("유저인터페이스\\private_airplane\\bg_pay.bmp"))), false
-  );
-  this->DrawTextAt(19, 4, LookupMessage(MSI_PRIVATE_AIRPLANE_PAYMENT), 0, 0, 12, 0xffffff, 0, 0);
-  this->DrawTextAt(18, 3, LookupMessage(MSI_PRIVATE_AIRPLANE_PAYMENT), 0, 0, 12, 0, 0, 0);
-
-  if (this->m_text.size() == 0) {
-    return;
-  }
-
-  this->DrawBitmap(
-    7, 86, static_cast<CBitmapRes*>(ResourceMgr::Instance().Load(Resolve("유저인터페이스\\private_airplane\\ico_notic.bmp"))), true
-  );
-
-  std::list<std::string> lines;
-  this->WrapText(this->m_text, &lines, 0xa4, 0, 12, 0);
-
-  std::list<std::string>::iterator it = lines.begin();
-  if (it == lines.end()) {
-    return;
-  }
-  int offset = 0;
-  for (; it != lines.end(); ++it, offset += 12) {
-    this->DrawTextAt(
-      26, static_cast<int>(static_cast<unsigned>(32 - lines.size() * 12) * 0.5 + 78.0 + offset), it->c_str(), 0, 0, 12, 0x3512b5, 0, 0
-    );
-  }
-}
-
-// OFFSET: 0x005C72A0
-// FUNCTION: fn_03604
-void UINavigationV4Wnd::OnProcess() {
-  if (g_navigationManager.displayMode == NAVIGATION_DISPLAY_SHARE_MAP) {
-    this->Invalidate();
-  }
-}
-
-// OFFSET: 0x005C72C0
-// FUNCTION: fn_03605
-void UIPrivateAirplaneWnd::OnProcess() {
 }
 
 #pragma pack(push, 1)
@@ -3705,158 +3522,22 @@ void UIWindow::DrawActionSprite(
   }
 
   const int count = static_cast<int>(frames->size());
-  int index = 0;
+  int index;
   if (interval > 0) {
     const float elapsed = static_cast<float>(timeGetTime() % static_cast<unsigned>(interval));
     const int scaledFrame = static_cast<int>(elapsed * (static_cast<float>(count) / static_cast<float>(interval)));
-    const int frame = scaledFrame > 0 ? scaledFrame : 0;
-    index = count > frame ? frame : count - 1;
+    const int frame = scaledFrame >= 0 ? scaledFrame : 0;
+    index = count - 1;
+    if (count > frame) {
+      index = frame;
+    }
+  } else {
+    index = 0;
   }
 
   if (frames->size() > static_cast<unsigned>(index)) {
     this->geometry.surface->DrawScaledSprite(x, y, width, height, sprite, &(*frames)[index], offsetX, offsetY, scale, nullptr);
   }
-}
-
-// OFFSET: 0x005C6F90
-// FUNCTION: fn_03596
-void UINavigationV4Wnd::OnLBtnUp(int x, int y) {
-  UIFrameWnd::OnLBtnUp(x, y);
-
-  if (!g_navigationManager.expandedMap) {
-    const int mapY = y - 46;
-    if (mapY >= 0 && mapY <= 266) {
-      const int mapX = x - 3;
-      if (mapX >= 0 && mapX <= 266 && g_navigationManager.displayMode == NAVIGATION_DISPLAY_SHARE_MAP) {
-        NavigationTarget target = g_navigationManager.GetCurrentTarget();
-        CNaviInfo* info = static_cast<CNaviInfo*>(target.object);
-        const int width = info->GetCellX();
-        const int height = info->GetCellY();
-        const int size = width > height ? width : height;
-        const float scale = static_cast<float>(size) / 265.0f;
-        float positionX = static_cast<float>(mapX) * scale;
-        float positionY = static_cast<float>(size) - static_cast<float>(mapY) * scale;
-        const int difference = width - height;
-
-        const int offsetX = static_cast<int>(std::fabs(difference > 0 ? 0.0 : difference * 0.5));
-        const int offsetY = static_cast<int>(std::fabs(difference > 0 ? difference * 0.5 : 0.0));
-        const int cellX = static_cast<int>(positionX - static_cast<float>(offsetX));
-        const int cellY = static_cast<int>(positionY - static_cast<float>(offsetY));
-
-        if (cellX >= 0 && cellY >= 0 && width >= cellX && height >= cellY) {
-          this->InsertNavigationLink(info->GetName(), cellX, cellY);
-        }
-      }
-    }
-  } else {
-    this->geometry.targetAlpha = 170;
-    this->geometry.alphaStart = timeGetTime();
-  }
-}
-
-// GLOBAL: gl_25052
-static const std::string g_windowNaviLinkTag = "<NAVIL>";
-// GLOBAL: gl_25053
-static const std::string g_windowNaviLinkCloseTag = "</NAVIL>";
-
-// OFFSET: 0x005C9E00
-// FUNCTION: fn_03636
-void UINavigationV4Wnd::InsertNavigationLink(std::string name, int x, int y) {
-  if (x < 0) {
-    x = 1000;
-  }
-  if (y < 0) {
-    y = 1000;
-  }
-  const std::string xText = g_navigationLinkParser->EncodeNavigationNumber(x);
-  const std::string yText = g_navigationLinkParser->EncodeNavigationNumber(y);
-  std::string link = g_windowNaviLinkTag;
-  link += name;
-  link += xText;
-  link += yText;
-  link += g_windowNaviLinkCloseTag;
-
-  if (g_windowMgr.GetHoverWindow() && g_windowMgr.GetHoverWindow()->geometry.id != 516) {
-    UIWindow* const hover = g_windowMgr.GetHoverWindow();
-    UINewChatWnd* const chat = ChatWindow();
-    if (chat->m_chatEdit == hover && !g_windowMgr.inputSuggestionsEnabled) {
-      chat->ToggleInput();
-    }
-  } else if (!g_windowMgr.inputSuggestionsEnabled) {
-    ChatWindow()->ToggleInput();
-  } else {
-    g_windowMgr.SetFocus(ChatWindow()->m_chatEdit);
-  }
-
-  g_windowMgr.GetHoverWindow()->SendMsg(nullptr, UM_INSERT_ITEM_LINK, reinterpret_cast<std::intptr_t>(link.c_str()), 0, 0, 0);
-}
-
-// OFFSET: 0x005C4830
-// FUNCTION: fn_03576
-void UINavigationV4Wnd::RefreshLayout() {
-  if (g_navigationManager.expandedMap == true) {
-    this->Resize(134, 61);
-    this->expandedCloseButton->Move((this->geometry.width - 15), 2);
-    this->maximizeButton->Move((this->geometry.width - 32), 2);
-    this->helpButton->Move(-1000, -1000);
-    this->closeButton->Move(-1000, -1000);
-    this->minimizeButton->Move(-1000, -1000);
-    this->searchType->Move(-1000, -1000);
-    this->searchEdit->Move(-1000, -1000);
-    this->searchButton->Move(-1000, -1000);
-    this->dataButton->Move(-1000, -1000);
-    this->backButton->Move(-1000, -1000);
-    this->roadIconButton->Move(-1000, -1000);
-    this->minimizeCheck->Move(-1000, -1000);
-    this->summaryLabel->Move(-1000, -1000);
-    this->roadList->Move(-1000, -1000);
-    this->searchList->Move(-1000, -1000);
-    this->filterCheck->Move(-1000, -1000);
-    this->shareButton->Move(-1000, -1000);
-    this->findButton->Move(-1000, -1000);
-    this->roadListButton->Move(-1000, -1000);
-    this->moveButton->Move(-1000, -1000);
-  } else {
-    this->Resize(272, 338);
-    if (g_navigationManager.displayMode == NAVIGATION_DISPLAY_SEARCH) {
-      this->LayoutWithDetails();
-    } else {
-      this->LayoutWithoutDetails();
-    }
-  }
-
-  this->Show(!g_navigationManager.hideWindow);
-  this->FillRouteGroups();
-  this->SelectRoute(g_navigationManager.selectedPath);
-  g_navigationManager.LoadTargetPreview();
-  g_navigationManager.DestinationTitle();
-  g_navigationManager.DestinationText();
-  g_navigationManager.RouteText();
-  g_navigationManager.SelectedNodeText();
-  g_navigationManager.SubDestinationText();
-  this->Invalidate();
-}
-
-// OFFSET: 0x005C9FE0
-// FUNCTION: fn_03637
-void UINavigationV4Wnd::SelectRouteNode(int node) {
-  if (node == -1) {
-    return;
-  }
-
-  g_navigationManager.selectedPathNode = node;
-  if (!g_navigationManager.SelectNodeState()) {
-    g_navigationManager.selectedPathNode = 0;
-    g_navigationManager.SelectNodeState();
-  }
-
-  UIListBox_NaviSearch* list = this->searchList;
-  list->selected = g_navigationManager.selectedPathNode;
-  list->Invalidate();
-  if (g_windowMgr.modal) {
-    g_windowMgr.modal->RefreshWorldMapSelection();
-  }
-  this->Invalidate();
 }
 
 // OFFSET: 0x00A85850
@@ -3881,6 +3562,7 @@ void UIWindow::DrawAlignedText(
   while (current != end) {
     const char* const next = CharNextExA(static_cast<WORD>(g_textCodePage), current, 0);
     const int glyphWidth = this->TextWidth(std::string(current, next).c_str(), 0, family, height, bold, 0);
+    const int glyphX = drawX + offset;
 
     if (outlined == 1) {
       {
@@ -3890,7 +3572,7 @@ void UIWindow::DrawAlignedText(
         TextContext context(*this->geometry.surface);
         context.SetFont(family, height, bold, 0);
         context.SetColor(outlineColor);
-        context.Draw(drawX + 1 + offset, y, string, bytes);
+        context.Draw(glyphX + 1, y, string, bytes);
       }
       {
         const std::string glyph(current, next);
@@ -3899,7 +3581,7 @@ void UIWindow::DrawAlignedText(
         TextContext context(*this->geometry.surface);
         context.SetFont(family, height, bold, 0);
         context.SetColor(outlineColor);
-        context.Draw(drawX - 1 + offset, y, string, bytes);
+        context.Draw(glyphX - 1, y, string, bytes);
       }
       {
         const std::string glyph(current, next);
@@ -3908,7 +3590,7 @@ void UIWindow::DrawAlignedText(
         TextContext context(*this->geometry.surface);
         context.SetFont(family, height, bold, 0);
         context.SetColor(outlineColor);
-        context.Draw(drawX + offset, y + 1, string, bytes);
+        context.Draw(glyphX, y + 1, string, bytes);
       }
       {
         const std::string glyph(current, next);
@@ -3917,7 +3599,7 @@ void UIWindow::DrawAlignedText(
         TextContext context(*this->geometry.surface);
         context.SetFont(family, height, bold, 0);
         context.SetColor(outlineColor);
-        context.Draw(drawX + offset, y - 1, string, bytes);
+        context.Draw(glyphX, y - 1, string, bytes);
       }
     }
 
@@ -3928,7 +3610,7 @@ void UIWindow::DrawAlignedText(
       TextContext context(*this->geometry.surface);
       context.SetFont(family, height, bold, 0);
       context.SetColor(color);
-      context.Draw(drawX + offset, y, string, bytes);
+      context.Draw(glyphX, y, string, bytes);
     }
 
     offset += glyphWidth;

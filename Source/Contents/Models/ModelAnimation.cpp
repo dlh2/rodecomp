@@ -1,22 +1,20 @@
 #include "Contents/Models/ModelAnimation.h"
 #include "Contents/Map/MapSkyMgr.h"
+#include "Contents/Effects/Primitives/EffectPrim.h"
 #include "Render/Projection/RenderProjection.h"
 
 #include <cmath>
 #include <cstring>
 
-// GLOBAL: gl_26030
-float g_piApprox = 3.141592f;
-
 // OFFSET: 0x00554340
 // FUNCTION: fn_02022
 __declspec(noinline) ModelRotationKey matrix::GetRotation() const {
   ModelRotationKey result{0, {0, 0, 0, 1}};
-  const float trace = ((this->values[0] + 1.0f) + this->values[4]) + this->values[8];
-  const float root = std::sqrt(trace);
-  const float w = root * 0.5f;
+  const float trace = ((this->values[0] + g_projectionDepthNumerator) + this->values[4]) + this->values[8];
+  const float root = sqrtf(trace);
+  const float w = root * g_depthAverageHalf;
   result.rotation[3] = w;
-  const float divisor = w * 4.0f;
+  const float divisor = w * g_effectIconRadius;
   result.rotation[0] = (this->values[7] - this->values[5]) / divisor;
   result.rotation[1] = (this->values[2] - this->values[6]) / divisor;
   result.rotation[2] = (this->values[3] - this->values[1]) / divisor;
@@ -280,15 +278,13 @@ void ModelRotationTrack::Sample(float frame, const matrix& base, matrix& output)
       amount = (frame - static_cast<float>(a.frame)) / static_cast<float>((b.frame - a.frame));
     }
 
-    volatile float ax = a.rotation[0];
-    volatile float ay = a.rotation[1];
-    volatile float az = a.rotation[2];
-    volatile float aw = a.rotation[3];
-    volatile float bx = b.rotation[0];
-    volatile float by = b.rotation[1];
-    volatile float bz = b.rotation[2];
-    volatile float bw = b.rotation[3];
-    float dot = ((bx * ax + by * ay) + bz * az) + bw * aw;
+    float ax = a.rotation[0];
+    float ay = a.rotation[1];
+    float az = a.rotation[2];
+    float aw = a.rotation[3];
+    float by = b.rotation[1];
+    float bw = b.rotation[3];
+    float dot = ((b.rotation[0] * ax + by * ay) + b.rotation[2] * az) + bw * aw;
 
     if (dot < 0.0f) {
       ay = -ay;
@@ -315,18 +311,18 @@ void ModelRotationTrack::Sample(float frame, const matrix& base, matrix& output)
         secondWeight = ClientSin(angle * amount) / denominator;
       }
     } else {
-      bx = -ay;
-      bz = -aw;
+      b.rotation[0] = -ay;
+      b.rotation[2] = -aw;
       bw = az;
       by = ax;
-      firstWeight = ClientSin((g_depthAverageHalf - amount) * g_piApprox);
-      secondWeight = ClientSin(amount * g_piApprox);
+      firstWeight = ClientSin((g_depthAverageHalf - amount) * 3.141592f);
+      secondWeight = ClientSin(amount * 3.141592f);
     }
 
     auto& rotationRef = result.rotation;
-    rotationRef[0] = bx * secondWeight + firstWeight * ax;
+    rotationRef[0] = b.rotation[0] * secondWeight + firstWeight * ax;
     rotationRef[1] = by * secondWeight + firstWeight * ay;
-    rotationRef[2] = bz * secondWeight + az * firstWeight;
+    rotationRef[2] = b.rotation[2] * secondWeight + az * firstWeight;
     rotationRef[3] = bw * secondWeight + aw * firstWeight;
 
     rotation.MakeRotation(result);

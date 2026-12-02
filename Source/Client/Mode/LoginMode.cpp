@@ -2304,8 +2304,7 @@ void CLoginMode::ReceiveAcceptLogin(const AcceptLoginPacket* packet, int version
   CNProtectGameGuardMgr* gameGuard = g_nProtectGameGuardMgr;
   const std::uint32_t aid = packet->aid;
   constexpr std::array<std::uint8_t, 3> source = OBFUSCATE_SOURCE("%d", 0x637B959D55771F69ULL);
-  thread_local EncryptedName<sizeof(source), 0x637B959D55771F69ULL> format(source);
-  gameGuard->Send(FormatString(format.Text(), aid));
+  gameGuard->Send(FormatString(OBFUSCATE_DECRYPT(0x637B959D55771F69ULL, source), aid));
   GetRagConnection().Close();
   g_loginFailCount = 0;
   this->pendingCursorType = LOGIN_STATE_SELECT_SERVER;
@@ -3160,13 +3159,7 @@ int CLoginMode::SendMsg(int event, int argument1, int argument2, int argument3, 
     this->pendingCursorType = LOGIN_STATE_LOGIN;
     return 0;
   case LMM_SEND_CHARACTER_AUTH_CODE: {
-    unsigned char* buffer = static_cast<unsigned char*>(
-      _MallocaComputeSize(0x14) != 0
-        ? (_MallocaComputeSize(0x14) <= _ALLOCA_S_THRESHOLD
-            ? _MarkAllocaS(_alloca(_MallocaComputeSize(0x14)), _ALLOCA_S_STACK_MARKER)
-            : _MarkAllocaS(std::malloc(_MallocaComputeSize(0x14)), _ALLOCA_S_HEAP_MARKER))
-        : nullptr
-    );
+    unsigned char* buffer = static_cast<unsigned char*>(_malloca(0x14));
     if (buffer) {
       CharacterAuthCodePacket* packet = reinterpret_cast<CharacterAuthCodePacket*>(buffer);
       packet->id = ID_CA_ACK_MOBILE_OTP;
@@ -3670,17 +3663,32 @@ static_assert(sizeof(MakeCharacterPacket) == 0x24);
 static_assert(sizeof(DeleteCharacterEmailPacket) == 0x38);
 static_assert(sizeof(ZoneEnterPacket) == 0x17);
 
+namespace {
+  struct RandomKeySource {
+    /* 0000 */ std::mt19937 m_engine;
+    /* 1388 */ std::uniform_int_distribution<int> m_distribution;
+
+    // INLINED
+    explicit RandomKeySource(unsigned int seed) : m_engine(seed), m_distribution(0, 61) {
+    }
+
+    // INLINED
+    int Next() {
+      return this->m_distribution(this->m_engine);
+    }
+  };
+}
+
 // OFFSET: 0x00D8C020
 // FUNCTION: fn_22254
 std::string GenerateRandomKey(unsigned int length, unsigned int seed) {
   // STRING: st_16858
   static const char characters[] = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
-  std::mt19937 engine(seed);
-  std::uniform_int_distribution<int> distribution(0, 61);
+  RandomKeySource source(seed);
   std::string key;
   key.reserve(length);
   for (unsigned int index = 0; index < length; ++index) {
-    key.push_back(characters[distribution(engine)]);
+    key.push_back(characters[source.Next()]);
   }
   return key;
 }

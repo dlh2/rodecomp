@@ -137,37 +137,6 @@ std::string UIWindow::RemoveTextColors(const char* text) {
   return result;
 }
 
-// OFFSET: 0x00A7F660
-// FUNCTION: fn_16966
-const std::string UIWindow::DisplayTextTag(const std::string& source, const std::string& begin, const std::string& end) {
-  std::string text = source;
-  int position = static_cast<int>(text.find(begin));
-
-  if (position == -1) {
-    return source;
-  }
-
-  std::string result("");
-
-  do {
-    if (position > 0) {
-      result += text.substr(0, position);
-    }
-
-    position += static_cast<int>(begin.size());
-    std::string tail = text.substr(position);
-    const int close = static_cast<int>(tail.find(end));
-
-    if (close != -1) {
-      result += tail.substr(0, close);
-      text = tail.substr(close + end.size());
-      position = static_cast<int>(text.find(begin));
-    }
-  } while (position != -1);
-
-  return result + text;
-}
-
 // OFFSET: 0x00A7FEC0
 // FUNCTION: fn_16968
 const std::string UIWindow::DisplayUrlTextTag(const std::string& text) {
@@ -222,11 +191,11 @@ void UIWindow::ExtractTextLinks(const std::string& source, const std::string& be
 
   do {
     const int content = position + static_cast<int>(begin.size());
-    std::string tail = text.substr(content);
+    std::string tail(text, content);
     const int close = static_cast<int>(tail.find(end.data(), 0, end.size()));
 
     if (close == -1) {
-      position = close;
+      position = content;
     } else {
       std::string display = tail.substr(0, close);
       const int info = static_cast<int>(display.find(g_infoTagBegin.data(), 0, g_infoTagBegin.size()));

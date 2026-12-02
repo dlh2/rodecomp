@@ -799,12 +799,12 @@ void UITVTextButton::ResizeToTextClipped(int width, int height) {
     std::string& text = this->displayText;
     text = this->label;
     if (this->geometry.width > width) {
-      text = this->ClipTextToWidth(this->label.c_str(), width - 2, this->m_fontFamily, this->m_fontHeight, this->m_outlined);
+      this->displayText = this->ClipTextToWidth(this->label.c_str(), width - 2, this->m_fontFamily, this->m_fontHeight, this->m_outlined);
+      this->UIWindow::Resize(this->m_border ? width + 2 : width, height);
     } else {
       width = this->TextWidth(this->label.c_str(), 0, this->m_fontFamily, this->m_fontHeight, this->m_outlined, 0) + 2;
+      this->UIWindow::Resize(this->m_border ? width + 2 : width, height);
     }
-
-    this->UIWindow::Resize(this->m_border ? width + 2 : width, height);
   }
 }
 
@@ -1123,10 +1123,10 @@ void UIEditCtrl_Currency::OnProcess() {
   g_serverLanguage->Selection(anchor, cursor);
 
   std::string digits = this->text;
-  int separators = 0;
   int index = 0;
+  int separators = 0;
 
-  for (std::string::iterator it = digits.begin(); it != digits.end(); ++index, ++it) {
+  for (auto it = digits.begin(); it != digits.end(); ++it) {
     if (this->text[index] == ',' && anchor > index) {
       ++separators;
     }
@@ -1138,6 +1138,7 @@ void UIEditCtrl_Currency::OnProcess() {
         break;
       }
     }
+    ++index;
   }
 
   char formatted[260];
@@ -1150,12 +1151,15 @@ void UIEditCtrl_Currency::OnProcess() {
   g_serverLanguage->ReplaceInput(this->text.c_str());
 
   const int length = static_cast<int>(this->text.size());
-  anchor += length / 4 - (length - anchor) / 4 - separators;
-  cursor += length / 4 - (length - cursor) / 4 - separators;
+  const int totalSeparators = length / 4;
+  const int afterAnchor = (length - anchor) / 4;
+  const int afterCursor = (length - cursor) / 4;
+  anchor += totalSeparators - afterAnchor - separators;
+  cursor += totalSeparators - afterCursor - separators;
 
   if (digits.empty()) {
-    anchor = 1;
     cursor = 1;
+    anchor = 1;
   }
 
   g_serverLanguage->Select(anchor, cursor);

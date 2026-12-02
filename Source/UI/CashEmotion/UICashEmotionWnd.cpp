@@ -582,7 +582,7 @@ __declspec(noinline) void UICashEmotionListChildWnd_Purchase::Refresh(const char
     int height;
     auto it = std::find_if(unused.begin(), unused.end(), [packId](UICashEmotionPack* item) { return packId == item->packId; });
     if (it != unused.end() && (pack = *it) != nullptr) {
-      unused.remove(pack);
+      unused.remove(*it);
       height = pack->geometry.height;
     } else {
       pack = new (std::nothrow) UICashEmotionPack_Purchase();
@@ -801,7 +801,7 @@ __declspec(noinline) void UICashEmotionListChildWnd_UnPurchased::Refresh(const c
     int height;
     auto it = std::find_if(unused.begin(), unused.end(), [packId](UICashEmotionPack_Unpurchase* item) { return item->packId == packId; });
     if (it != unused.end() && (pack = *it) != nullptr) {
-      unused.remove(pack);
+      unused.remove(*it);
       height = pack->geometry.height;
     } else {
       pack = new (std::nothrow) UICashEmotionPack_Unpurchase();
@@ -1181,7 +1181,7 @@ int UICashEmotionListWnd::SendMsg(UIWindow* sender, int message, std::intptr_t a
 
     case ID_RADIOBTN: {
       if (this->m_tab != CASH_EMOTION_TAB_NONE) {
-        auto current = std::as_const(this->m_tabs).find(this->m_tab);
+        auto current = this->m_tabs.find(this->m_tab);
         if (current == this->m_tabs.end() || sender == current->second) {
           return 0;
         }
@@ -1242,7 +1242,8 @@ int UICashEmotionListWnd::SendMsg(UIWindow* sender, int message, std::intptr_t a
       }
 
       std::string text;
-      text = free ? fmt::vformat(format, fmt::make_format_args(title)) : fmt::vformat(format, fmt::make_format_args(title, price));
+      const fmt::string_view formatView(format);
+      text = free ? fmt::vformat(formatView, fmt::make_format_args(title)) : fmt::vformat(formatView, fmt::make_format_args(title, price));
 
       UINormalMB* box = new UINormalMB();
       box->Create(nullptr, text.c_str(), 2, true, nullptr, 280, 128, nullptr);
@@ -2560,16 +2561,16 @@ void UICashEmotionSprBtn::PaintSelected() {
       y += cell->y - baseY - halfHeight;
     }
 
-    const int clipX = x < 0 ? -x : 0;
-    const int clipY = y < 0 ? -y : 0;
+    const int clipX = x >= 0 ? 0 : -x;
+    const int clipY = y >= 0 ? 0 : -y;
     int drawWidth = image->width;
-    if (drawWidth + x > width) {
+    if (width < x + image->width) {
       drawWidth = width - x;
     }
     drawWidth -= clipX;
 
     int drawHeight = image->height;
-    if (drawHeight + y > height) {
+    if (height < y + image->height) {
       drawHeight = height - y;
     }
     drawHeight -= clipY;

@@ -282,8 +282,8 @@ void UINewSkillListWnd::DrawCharacter() {
 // OFFSET: 0x009AF300
 // FUNCTION: fn_13802
 void UINewSkillListWnd::DrawSkillList() {
-  int index = 0;
   int drawn = 0;
+  int index = 0;
 
   std::list<CSkillInfo>& skills = this->SkillList(this->m_tab, false);
   for (auto it = skills.begin(); it != skills.end(); ++it) {
@@ -320,15 +320,18 @@ void UINewSkillListWnd::DrawSkillList() {
         }
       }
 
-      const bool raised = it->level > this->SkillAt(index, true).level;
-      const int green = raised ? 0 : shade;
-      const int red = raised ? 255 : shade;
+      const int current = this->SkillAt(index, true).level;
+      const int green = it->level > current ? 0 : shade;
+      const int red = it->level > current ? 255 : shade;
       const int textX = x + 112;
       const int textY = y + 47;
       const bool usesLevel = CSkillInfo::UsesLevel(static_cast<int>(it->id));
       if (level != 0) {
         std::sprintf(text, g_serviceType == ServiceBrazil ? "Nv :" : "Lv :");
-        const int labelX = this->m_locked != 0 || !usesLevel ? textX + 1 : textX + 12;
+        int labelX = textX + 12;
+        if (this->m_locked != 0 || !usesLevel) {
+          labelX = textX + 1;
+        }
         this->DrawTextAt(labelX, textY, text, 0, 0, 12, (shade << 8 | shade) << 8 | shade, 0, 0);
 
         int levelX;
@@ -520,7 +523,7 @@ std::list<CSkillInfo>& UINewSkillListWnd::SkillList(int tab, bool live) {
 // OFFSET: 0x009B0820
 // FUNCTION: fn_13810
 void UINewSkillListWnd::InitTabs() {
-  const bool noInitialTabs = this->m_tabs->labels.empty();
+  const bool noInitialTabs = this->m_tabs->labels.size() == 0;
   const char* func = OBFUSCATE_BYTES_TEXT("JobSkillTab_GetTabName", 0x03772763F96D9DA5ULL);
 
   const char* defaultTabs[4] = {};
@@ -748,13 +751,13 @@ void UINewSkillListWnd::InitTabs() {
       if (!name) {
         name = defaultTabs[i];
       }
-      this->m_tabs->AddTab(name, g_emptyText);
+      this->m_tabs->AddTab(name, "");
       this->m_tab = i;
     }
   }
 
   if (noInitialTabs) {
-    this->m_tabs->AddTab(LookupMessage(MSI_ETC), g_emptyText);
+    this->m_tabs->AddTab(LookupMessage(MSI_ETC), "");
   }
   this->m_tabs->activeTabIndex = this->m_tab;
 }
@@ -1223,8 +1226,8 @@ void UINewSkillListWnd::UpdateScrollBar() {
 
   this->m_scrollBar->Move(this->geometry.width - 15, 20);
 
+  volatile int visibleRowsSpill = this->m_visibleRows;
   const std::list<CSkillInfo>& list = this->SkillList(this->m_tab, false);
-  const int visibleRows = this->m_visibleRows;
   int total = 0;
   if (g_session.m_simplifiedSkillList != 0) {
     total = list.size() / this->m_columns + (list.size() % this->m_columns != 0);
@@ -1242,6 +1245,7 @@ void UINewSkillListWnd::UpdateScrollBar() {
     total = count / this->m_columns + (count % this->m_columns != 0);
   }
 
+  const int visibleRows = visibleRowsSpill;
   int maxScroll = total - visibleRows;
   if (maxScroll < 0) {
     maxScroll = 0;
@@ -1601,7 +1605,10 @@ bool UINewSkillListWnd::IncreaseSkillLevel(int skillId) {
         return false;
       }
 
-      const int added = (std::min)(this->m_skillPoints, target - current);
+      int added = target - current;
+      if (added > this->m_skillPoints) {
+        added = this->m_skillPoints;
+      }
       this->m_skillPoints -= added;
       const int level = current + added;
 

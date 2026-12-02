@@ -13,8 +13,9 @@ void GroundGeometry::CellBounds(int column, int row, float& minimum, float& maxi
     return;
   }
 
+  float high = -999999.0f;
   minimum = 999999.0f;
-  maximum = -999999.0f;
+  maximum = high;
   const GroundQuad* quad = this->cells[static_cast<unsigned>(column) + static_cast<unsigned>(row) * static_cast<unsigned>(this->width)].top;
 
   if (quad) {
@@ -22,7 +23,6 @@ void GroundGeometry::CellBounds(int column, int row, float& minimum, float& maxi
     const float height1 = quad->vertices[1].position[1];
     const float height2 = quad->vertices[2].position[1];
     const float height3 = quad->vertices[3].position[1];
-    float high = -999999.0f;
 
     if (height0 > high) {
       maximum = height0;
@@ -131,29 +131,25 @@ namespace {
 }
 
 // INLINED
-static __forceinline void MarkQuadRay(const float* ray, GroundCell* cells, unsigned index, GroundQuad* GroundCell::* member, float limit) {
-  if (!(cells[index].*member)) {
+static __forceinline void MarkQuadRay(const float* ray, GroundCell& cell, GroundQuad* GroundCell::* member, float limit, float& u, float& v, float& distance) {
+  if (!(cell.*member)) {
     return;
   }
 
   PickVertex vertices[4];
 
   for (unsigned corner = 0; corner < 4; ++corner) {
-    vertices[corner].x = (cells[index].*member)->vertices[corner].position[0];
-    vertices[corner].y = (cells[index].*member)->vertices[corner].position[1];
-    vertices[corner].z = (cells[index].*member)->vertices[corner].position[2];
+    vertices[corner].x = (cell.*member)->vertices[corner].position[0];
+    vertices[corner].y = (cell.*member)->vertices[corner].position[1];
+    vertices[corner].z = (cell.*member)->vertices[corner].position[2];
   }
-
-  float u;
-  float v;
-  float distance;
 
   if (IntersectRayTriangle(ray, &vertices[0].x, &vertices[1].x, &vertices[2].x, u, v, distance) && limit > distance) {
-    (cells[index].*member)->selected = 1;
+    (cell.*member)->selected = 1;
   }
 
-  if ((cells[index].*member)->selected == 0 && IntersectRayTriangle(ray, &vertices[1].x, &vertices[3].x, &vertices[2].x, u, v, distance) && limit > distance) {
-    (cells[index].*member)->selected = 1;
+  if ((cell.*member)->selected == 0 && IntersectRayTriangle(ray, &vertices[1].x, &vertices[3].x, &vertices[2].x, u, v, distance) && limit > distance) {
+    (cell.*member)->selected = 1;
   }
 }
 
@@ -164,11 +160,13 @@ void GroundGeometry::MarkRay(const float* ray, int column, int row, float limit)
     return;
   }
 
-  GroundCell* const cells = this->cells.data();
-  const unsigned index = static_cast<unsigned>(column) + static_cast<unsigned>(row) * static_cast<unsigned>(this->width);
-  MarkQuadRay(ray, cells, index, &GroundCell::top, limit);
-  MarkQuadRay(ray, cells, index, &GroundCell::side2, limit);
-  MarkQuadRay(ray, cells, index, &GroundCell::side1, limit);
+  GroundCell& cell = this->cells[static_cast<unsigned>(column) + static_cast<unsigned>(row) * static_cast<unsigned>(this->width)];
+  float u;
+  float v;
+  float distance;
+  MarkQuadRay(ray, cell, &GroundCell::top, limit, u, v, distance);
+  MarkQuadRay(ray, cell, &GroundCell::side2, limit, u, v, distance);
+  MarkQuadRay(ray, cell, &GroundCell::side1, limit, u, v, distance);
 }
 
 // OFFSET: 0x00AC0170

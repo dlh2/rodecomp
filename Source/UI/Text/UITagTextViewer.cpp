@@ -269,7 +269,8 @@ void UITagTextViewer::AddText(const std::string& text) {
 
   const int previousCursor = this->m_cursorY;
   const int spacing = previousCursor > 0 ? this->m_lineSpacing : 0;
-  this->m_cursorY += spacing;
+  const int lineStartY = previousCursor + spacing;
+  this->m_cursorY = lineStartY;
 
   CCreateLineInfo info(
     this, text.c_str(), this->m_textWidth, this->m_lineSpacing, this->m_font, this->m_outlined, this->m_outlineColor,
@@ -299,7 +300,7 @@ void UITagTextViewer::AddText(const std::string& text) {
   for (auto lineIt = lines.begin(); lineIt != lines.end(); ++lineIt) {
     std::vector<UIWindow*> line = lineIt->windows;
     for (auto windowIt = line.begin(); windowIt != line.end(); ++windowIt) {
-      (*windowIt)->Move((*windowIt)->geometry.x + this->m_margin, (*windowIt)->geometry.y + offset + previousCursor + spacing);
+      (*windowIt)->Move((*windowIt)->geometry.x + this->m_margin, (*windowIt)->geometry.y + offset + lineStartY);
       this->AddChild(*windowIt);
       this->StorePosition(*windowIt);
     }
@@ -328,10 +329,8 @@ void UITagTextViewer::Layout() {
   );
   const std::vector<LineWindows> lines = info.m_lines;
 
-  int topMargin = this->m_topMargin;
-  int offset = std::max(topMargin, 0);
-  const unsigned int content = static_cast<unsigned int>(topMargin) + static_cast<unsigned int>(info.m_height);
-  if (static_cast<unsigned int>(this->geometry.height) > content) {
+  int offset = std::max(this->m_topMargin, 0);
+  if (static_cast<unsigned int>(this->geometry.height) > static_cast<unsigned int>(info.m_height + this->m_topMargin)) {
     if (this->m_verticalAlign == 5) {
       offset = this->geometry.height - info.m_height - this->m_topMargin;
     } else if (this->m_verticalAlign == 4) {
@@ -340,7 +339,7 @@ void UITagTextViewer::Layout() {
   }
   for (auto lineIt = lines.begin(); lineIt != lines.end(); ++lineIt) {
     std::vector<UIWindow*> line = lineIt->windows;
-    for (auto windowIt = line.begin(), windowEnd = line.end(); windowIt != windowEnd; ++windowIt) {
+    for (auto windowIt = line.begin(); windowIt != line.end(); ++windowIt) {
       (*windowIt)->Move((*windowIt)->geometry.x + this->m_margin, (*windowIt)->geometry.y + offset);
       this->AddChild(*windowIt);
       this->StorePosition(*windowIt);

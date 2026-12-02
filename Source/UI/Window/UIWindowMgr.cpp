@@ -300,9 +300,6 @@ CInstantVar g_modalFrameOptions;
 // GLOBAL: gl_24683
 const int* g_windowCloseValue;
 
-// GLOBAL: gl_28265
-float g_loginSidePanelMaxXScale = 3.5f;
-
 // GLOBAL: gl_24684
 const int* g_savedWindowCloseValue;
 
@@ -868,7 +865,7 @@ void UIWindowMgr::ResetWindows() {
 // FUNCTION: fn_17086
 UIWindowMgr::UIWindowMgr()
     : activeWindowId(0), retainedPersistentWindow(false), changeNameWnd(nullptr), previousMouseX(-1), previousMouseY(-1),
-      dropDownBoxWnd(nullptr), macroReporterVisible(false), unknown_4F211(false), waitDBSaveWnd(nullptr) {
+      dropDownBoxWnd(nullptr), waitDBSaveWnd(nullptr) {
   this->ResetWindows();
   this->backgroundSurface = nullptr;
   this->screenWidth = 0;
@@ -886,15 +883,16 @@ UIWindowMgr::UIWindowMgr()
   this->unknown_04F8 = 0;
   this->unknown_04F4 = 0;
   this->framesInvalidated = 0;
+  this->compactCompositionLayout = g_language == LANGUAGE_JAPANESE;
   this->chatWndStickOn = 1;
   this->onStSubChat = 0;
   this->battleSubChatEnabled = 0;
-  this->loginGridX = 0;
-  this->compactCompositionLayout = g_language == LANGUAGE_JAPANESE;
   this->skillDescriptionVisible = 0;
   if (g_serviceType == ServiceKorea) {
+    this->loginGridX = 0;
     this->loginGridY = -25;
   } else {
+    this->loginGridX = 0;
     this->loginGridY = 0;
   }
   this->loginSidePanelOffset = {};
@@ -1155,6 +1153,18 @@ void UIWindowMgr::SelectWhisperName(const char* name) {
 }
 
 // INLINED
+static __forceinline void PromoteWindowId(UIWindowMgr* manager, int id) {
+  for (auto entry = manager->rendered.begin(); entry != manager->rendered.end(); ++entry) {
+    if ((*entry)->geometry.id == id) {
+      UIWindow* value = *entry;
+      manager->rendered.erase(entry);
+      manager->rendered.push_back(value);
+      break;
+    }
+  }
+}
+
+// INLINED
 static __forceinline void PromoteWindow(UIWindowMgr* manager, UIWindow* window) {
   if (!window || (manager->modal != nullptr && manager->navigationWnd != window)) {
     return;
@@ -1174,20 +1184,15 @@ static __forceinline void PromoteWindow(UIWindowMgr* manager, UIWindow* window) 
   }
 
   if (companion != -1) {
-    for (auto entry = manager->rendered.begin(); entry != manager->rendered.end(); ++entry) {
-      if ((*entry)->geometry.id == companion) {
-        UIWindow* value = *entry;
-        manager->rendered.erase(entry);
-        manager->rendered.push_back(value);
-        break;
-      }
-    }
+    PromoteWindowId(manager, companion);
   }
 
-  const auto entry = std::find(manager->rendered.begin(), manager->rendered.end(), window);
-  if (entry != manager->rendered.end()) {
-    manager->rendered.erase(entry);
-    manager->rendered.push_back(window);
+  for (auto entry = manager->rendered.begin(); entry != manager->rendered.end(); ++entry) {
+    if (*entry == window) {
+      manager->rendered.erase(entry);
+      manager->rendered.push_back(window);
+      break;
+    }
   }
 }
 
@@ -1318,8 +1323,8 @@ void UIWindowMgr::RequestAddFriend(const char* name) {
 
 // OFFSET: 0x00A8AE20
 // FUNCTION: fn_17118
-void UIWindowMgr::AddOverlay(int id, UIWindow* window) {
-  this->overlays.emplace(id, window);
+void UIWindowMgr::AddOverlay(int id, UIFrameWnd* window) {
+  this->overlays.insert({id, window});
 }
 
 // OFFSET: 0x00A8B9F0
@@ -2054,61 +2059,61 @@ int UIWindowMgr::TranslateHotkey(int key, int keyData) {
     return HOTKEY_ASSIGN_IGNORE;
   }
 
-  if (key == VK_PROCESSKEY && keyData == 0x100001) {
+  if (key == VK_PROCESSKEY && keyData == KEYDOWN_Q) {
     this->keyCode = 'Q';
-  } else if (key == VK_PROCESSKEY && keyData == 0x110001) {
+  } else if (key == VK_PROCESSKEY && keyData == KEYDOWN_W) {
     this->keyCode = 'W';
-  } else if (key == VK_PROCESSKEY && keyData == 0x120001) {
+  } else if (key == VK_PROCESSKEY && keyData == KEYDOWN_E) {
     this->keyCode = 'E';
-  } else if (key == VK_PROCESSKEY && keyData == 0x130001) {
+  } else if (key == VK_PROCESSKEY && keyData == KEYDOWN_R) {
     this->keyCode = 'R';
-  } else if (key == VK_PROCESSKEY && keyData == 0x140001) {
+  } else if (key == VK_PROCESSKEY && keyData == KEYDOWN_T) {
     this->keyCode = 'T';
-  } else if (key == VK_PROCESSKEY && keyData == 0x150001) {
+  } else if (key == VK_PROCESSKEY && keyData == KEYDOWN_Y) {
     this->keyCode = 'Y';
-  } else if (key == VK_PROCESSKEY && keyData == 0x160001) {
+  } else if (key == VK_PROCESSKEY && keyData == KEYDOWN_U) {
     this->keyCode = 'U';
-  } else if (key == VK_PROCESSKEY && keyData == 0x170001) {
+  } else if (key == VK_PROCESSKEY && keyData == KEYDOWN_I) {
     this->keyCode = 'I';
-  } else if (key == VK_PROCESSKEY && keyData == 0x180001) {
+  } else if (key == VK_PROCESSKEY && keyData == KEYDOWN_O) {
     this->keyCode = 'O';
-  } else if (key == VK_PROCESSKEY && keyData == 0x190001) {
+  } else if (key == VK_PROCESSKEY && keyData == KEYDOWN_P) {
     this->keyCode = 'P';
-  } else if (key == VK_PROCESSKEY && keyData == 0x1E0001) {
+  } else if (key == VK_PROCESSKEY && keyData == KEYDOWN_A) {
     this->keyCode = 'A';
-  } else if (key == VK_PROCESSKEY && keyData == 0x1F0001) {
+  } else if (key == VK_PROCESSKEY && keyData == KEYDOWN_S) {
     this->keyCode = 'S';
-  } else if (key == VK_PROCESSKEY && keyData == 0x200001) {
+  } else if (key == VK_PROCESSKEY && keyData == KEYDOWN_D) {
     this->keyCode = 'D';
-  } else if (key == VK_PROCESSKEY && keyData == 0x210001) {
+  } else if (key == VK_PROCESSKEY && keyData == KEYDOWN_F) {
     this->keyCode = 'F';
-  } else if (key == VK_PROCESSKEY && keyData == 0x220001) {
+  } else if (key == VK_PROCESSKEY && keyData == KEYDOWN_G) {
     this->keyCode = 'G';
-  } else if (key == VK_PROCESSKEY && keyData == 0x230001) {
+  } else if (key == VK_PROCESSKEY && keyData == KEYDOWN_H) {
     this->keyCode = 'H';
-  } else if (key == VK_PROCESSKEY && keyData == 0x240001) {
+  } else if (key == VK_PROCESSKEY && keyData == KEYDOWN_J) {
     this->keyCode = 'J';
-  } else if (key == VK_PROCESSKEY && keyData == 0x250001) {
+  } else if (key == VK_PROCESSKEY && keyData == KEYDOWN_K) {
     this->keyCode = 'K';
-  } else if (key == VK_PROCESSKEY && keyData == 0x260001) {
+  } else if (key == VK_PROCESSKEY && keyData == KEYDOWN_L) {
     this->keyCode = 'L';
-  } else if (key == VK_PROCESSKEY && keyData == 0x2C0001) {
+  } else if (key == VK_PROCESSKEY && keyData == KEYDOWN_Z) {
     this->keyCode = 'Z';
-  } else if (key == VK_PROCESSKEY && keyData == 0x2D0001) {
+  } else if (key == VK_PROCESSKEY && keyData == KEYDOWN_X) {
     this->keyCode = 'X';
-  } else if (key == VK_PROCESSKEY && keyData == 0x2E0001) {
+  } else if (key == VK_PROCESSKEY && keyData == KEYDOWN_C) {
     this->keyCode = 'C';
-  } else if (key == VK_PROCESSKEY && keyData == 0x2F0001) {
+  } else if (key == VK_PROCESSKEY && keyData == KEYDOWN_V) {
     this->keyCode = 'V';
-  } else if (key == VK_PROCESSKEY && keyData == 0x300001) {
+  } else if (key == VK_PROCESSKEY && keyData == KEYDOWN_B) {
     this->keyCode = 'B';
-  } else if (key == VK_PROCESSKEY && keyData == 0x310001) {
+  } else if (key == VK_PROCESSKEY && keyData == KEYDOWN_N) {
     this->keyCode = 'N';
-  } else if (key == VK_PROCESSKEY && keyData == 0x320001) {
+  } else if (key == VK_PROCESSKEY && keyData == KEYDOWN_M) {
     this->keyCode = 'M';
-  } else if (key == VK_PROCESSKEY && keyData == 0x330001) {
+  } else if (key == VK_PROCESSKEY && keyData == KEYDOWN_COMMA) {
     this->keyCode = VK_OEM_COMMA;
-  } else if (key == VK_PROCESSKEY && keyData == 0x340001) {
+  } else if (key == VK_PROCESSKEY && keyData == KEYDOWN_PERIOD) {
     this->keyCode = VK_OEM_PERIOD;
   } else {
     this->keyCode = key;
@@ -2368,14 +2373,14 @@ void UIWindowMgr::DrawLoginOverlay() {
 
       if (g_serviceType != ServiceKorea && static_cast<signed char>(g_startupSecondPhase) > 0 &&
           static_cast<float>(g_mouse.x) > static_cast<float>(quarter) * 2.2f + this->loginSidePanelOffset.x &&
-          static_cast<float>(g_mouse.x) < static_cast<float>(quarter) * g_loginSidePanelMaxXScale + this->loginSidePanelOffset.x &&
+          static_cast<float>(g_mouse.x) < static_cast<float>(quarter) * 3.5f + this->loginSidePanelOffset.x &&
           g_mouse.y > this->loginSidePanelOffset.y && g_mouse.y < this->loginSidePanelOffset.y + third * 3) {
         this->loginDragRegion = 5;
       }
 
-      if (static_cast<float>(g_mouse.y) > static_cast<float>(third) * 2.7f + this->loginBottomPanelOffset.x &&
-          static_cast<float>(g_mouse.y) < static_cast<float>(third) * g_masterReachDistance + this->loginBottomPanelOffset.x) {
-        this->loginDragRegion = 4;
+      if (static_cast<float>(g_mouse.y) > static_cast<float>(third) * 2.7f + this->loginBottomPanelOffset.x) {
+        this->loginDragRegion = static_cast<float>(g_mouse.y) < static_cast<float>(third) * g_masterReachDistance + this->loginBottomPanelOffset.x
+                                  ? 4 : this->loginDragRegion;
       }
     }
   }
@@ -2442,7 +2447,7 @@ void UIWindowMgr::DrawLoginOverlay() {
     ++row;
     int y = static_cast<int>(this->loginGridY + static_cast<float>(third) * 0.1f);
     if (this->loginGridY + (static_cast<float>(third) + static_cast<float>(third)) > static_cast<float>(y)) {
-      const int left = static_cast<int>(static_cast<float>(step) * g_fireflyNormalDrift + column);
+      const int left = static_cast<int>(static_cast<float>(step) * 0.05f + column);
       char index = row;
       do {
         index += 2;
@@ -4090,7 +4095,7 @@ bool UIWindowMgr::CloseWindow(int id) {
       this->Schedule(this->macroReporterWnd);
       this->macroReporterWnd = nullptr;
       closed = true;
-      this->macroReporterVisible = false;
+      this->macroReporterWndInfo.visible = false;
     }
     break;
   case WID_MACROUSERINFOWND:
@@ -4222,7 +4227,8 @@ void UIWindowMgr::ShowDropDown(UIWindow* owner, UIWindow* child, int x, int y) {
   if (rendered.end() != std::find(rendered.begin(), rendered.end(), popup)) {
     PromoteWindow(this, popup);
   } else {
-    rendered.push_back(popup);
+    UIWindow* window = popup;
+    rendered.push_back(window);
   }
 
   popup->Show(WINDOW_VISIBLE);
@@ -4239,38 +4245,9 @@ void UIWindowMgr::ShowWaitDBSaveWindow() {
   this->waitDBSaveWnd->SetSize(g_renderer->viewport.width, g_renderer->viewport.height);
   this->waitDBSaveWnd->Move(0, 0);
   this->waitDBSaveWnd->SetId(WID_WAITDBSAVEWND);
-  this->rendered.push_back(this->waitDBSaveWnd);
-
-  UIWindow* window = this->waitDBSaveWnd;
-  if (window && (this->modal == nullptr || this->navigationWnd == window) && !this->LookupWindow(WID_NEWMAKECHARWND) && !this->LookupWindow(WID_MAKECHARWND) &&
-      !this->LookupWindow(WID_SECONDPASSWORDINPUTWND) && !this->LookupWindow(WID_SECONDPASSWORDEDITWND)) {
-    int companion = -1;
-    if (window->geometry.id == WID_ITEMCOLLECTIONWND) {
-      companion = 234;
-    }
-    if (window->geometry.id == WID_COMBINEDCARDITEMCOLLECTIONWND) {
-      companion = 250;
-    }
-
-    if (companion != -1) {
-      for (auto it = this->rendered.begin(); it != this->rendered.end(); ++it) {
-        if ((*it)->geometry.id == companion) {
-          UIWindow* value = *it;
-          this->rendered.erase(it);
-          this->rendered.push_back(value);
-          break;
-        }
-      }
-    }
-
-    for (auto it = this->rendered.begin(); it != this->rendered.end(); ++it) {
-      if (*it == window) {
-        this->rendered.erase(it);
-        this->rendered.push_back(window);
-        break;
-      }
-    }
-  }
+  UIWindow* added = this->waitDBSaveWnd;
+  this->rendered.push_back(added);
+  PromoteWindow(this, this->waitDBSaveWnd);
 
   this->waitDBSaveWnd->Show(WINDOW_VISIBLE);
 }
@@ -4328,7 +4305,7 @@ bool UIWindowMgr::ProcessShortcutKey(int action) {
     }
   }
 
-  if (static_cast<int>(g_modalFrameOptions.Get(5)) > 0) {
+  if (static_cast<int>(g_session.m_options.Get(5)) > 0) {
     return false;
   }
 
@@ -4417,6 +4394,11 @@ bool UIWindowMgr::ProcessShortcutKey(int action) {
       } else if (!g_windowMgr.CloseWindow(WID_GUILDHELPERWND)) {
         g_windowMgr.EnsureWindow(WID_GUILDHELPERWND);
       }
+    }
+    break;
+  case HK_CLANWND_ONOFF + 100:
+    if (this->basicInfoWnd && !g_windowMgr.CloseWindow(WID_CLANINFOMANAGEWND)) {
+      g_windowMgr.EnsureWindow(WID_CLANINFOMANAGEWND);
     }
     break;
   case HK_EMOTIONWND_ONOFF + 100:
@@ -4546,6 +4528,9 @@ bool UIWindowMgr::ProcessShortcutKey(int action) {
       g_windowMgr.EnsureWindow(WID_PARTYSETTINGWND_PARTYCOUNT);
     }
     break;
+  case HK_GROUND_CURSOR_ONOFF + 100:
+    g_session.m_showEffects = 1 - g_session.m_showEffects;
+    break;
   case HK_CHATMODE_ONOFF + 100:
     if (this->basicInfoWnd && this->chatModeChanged && this->chatWnd && (this->IsHoverOnWindow01C8Button() || this->hoverWindow == nullptr)) {
       this->chatWnd->ToggleInput();
@@ -4558,9 +4543,6 @@ bool UIWindowMgr::ProcessShortcutKey(int action) {
     if (UIWindow* window = this->LookupWindow(WID_MENUICONWND)) {
       window->SendMsg(nullptr, UM_REFRESH, 0, 0, 0, 0);
     }
-    break;
-  case HK_GROUND_CURSOR_ONOFF + 100:
-    g_session.m_showEffects = 1 - g_session.m_showEffects;
     break;
   case HK_CASHSHOPWND + 100:
     if (this->basicInfoWnd) {
@@ -4606,11 +4588,6 @@ bool UIWindowMgr::ProcessShortcutKey(int action) {
       g_windowMgr.EnsureWindow(WID_NAVIGATIONV4WND);
     }
     break;
-  case HK_CLANWND_ONOFF + 100:
-    if (this->basicInfoWnd && !g_windowMgr.CloseWindow(WID_CLANINFOMANAGEWND)) {
-      g_windowMgr.EnsureWindow(WID_CLANINFOMANAGEWND);
-    }
-    break;
 
   case HK_BANK + 100:
     if (g_windowMgr.bankNewWnd) {
@@ -4631,15 +4608,19 @@ bool UIWindowMgr::ProcessShortcutKey(int action) {
     break;
   case HK_SHORTCUTWND_ROTATE + 100: {
     if (UIWindow* window = this->shortCutWnd) {
-      window->SendMsg(nullptr, UM_ROTATE_SHORTCUT_ROWS, 1, g_session.GetOption(10), 0, 0);
+      const int option = g_session.GetOption(10);
+      window->SendMsg(nullptr, UM_ROTATE_SHORTCUT_ROWS, 1, option, 0, 0);
     }
     ShortcutRotatePacket packet;
     packet.id = ID_CZ_SHORTCUTKEYBAR_ROTATE_V2;
     packet.option = static_cast<std::uint16_t>(g_session.GetOption(10));
-    if (packet.option == 0) {
+    switch (packet.option) {
+    case 0:
       packet.state = static_cast<unsigned char>(g_session.mainShortcutRow);
-    } else if (packet.option == 1) {
+      break;
+    case 1:
       packet.state = static_cast<unsigned char>(g_session.alternateShortcutRow);
+      break;
     }
     CRagConnection& connection = GetRagConnection();
     const int size = GetRagConnection().GetPacketSize(packet.id);
@@ -4781,11 +4762,7 @@ UIWindow* UIWindowMgr::EnsureWindow(int id) {
 
   if (!this->IsOrderFixed(id)) {
     this->RemoveOrder(id);
-    if (id == WID_NAVIGATIONV4WND) {
-      this->windowHistory.push_back(int(id));
-    } else {
-      this->windowHistory.push_front(int(id));
-    }
+    this->windowHistory.emplace(id == WID_NAVIGATIONV4WND ? this->windowHistory.end() : this->windowHistory.begin(), int(id));
   }
 
   const auto layerGreater = [](const UIWindow* left, const UIWindow* right) {
@@ -4848,7 +4825,7 @@ UIWindow* UIWindowMgr::EnsureWindow(int id) {
       if (g_session.HasTrackedAchievements() == true) {
         this->EnsureWindow(WID_ACHTRACINGWND);
       }
-      if (this->macroReporterVisible == true) {
+      if (this->macroReporterWndInfo.visible == true) {
         this->EnsureWindow(WID_MACROREPORTERWND);
       }
       this->RebuildMiniPartyWindows();
@@ -4922,7 +4899,7 @@ UIWindow* UIWindowMgr::EnsureWindow(int id) {
       this->AddRendered(window);
     }
     g_activeSkillEffects.erase(g_activeSkillEffects.begin(), g_activeSkillEffects.end());
-    g_session.m_requestTimers.clear();
+    g_session.m_requestTimers.erase(g_session.m_requestTimers.begin(), g_session.m_requestTimers.end());
     if (g_session.m_passwordWndMode == PASSWORDWND_MODE_PASSED) {
       this->newSelectCharWnd->EnableButtonById(418);
     } else {
@@ -5483,7 +5460,7 @@ UIWindow* UIWindowMgr::EnsureWindow(int id) {
       this->multiIllustWnds[id - 216] = window;
       window->SetSize(4, 4);
       window->Move(CenterOnViewportX(200), ScaleByScreenHeight(120));
-      this->AddOverlay(id - 216, window);
+      this->AddOverlay(id - 216, static_cast<UIFrameWnd*>(window));
     }
     window->Show(WINDOW_VISIBLE);
     break;
@@ -5711,7 +5688,7 @@ UIWindow* UIWindowMgr::EnsureWindow(int id) {
       window = this->sayDialogOverlayWnd = new UISayDialogWnd();
       window->SetSize(g_renderer->viewport.width, 100);
       window->Move(0, g_renderer->viewport.height - 100);
-      this->AddOverlay(WID_COMBINEDCARDITEMCOLLECTION_COMPARISONWND, window);
+      this->AddOverlay(WID_COMBINEDCARDITEMCOLLECTION_COMPARISONWND, static_cast<UIFrameWnd*>(window));
     }
     window->Show(WINDOW_VISIBLE);
     break;
@@ -7057,7 +7034,7 @@ UIWindow* UIWindowMgr::EnsureWindow(int id) {
     }
     window->Show(WINDOW_VISIBLE);
     window->SendMsg(nullptr, UM_SETINFO, reinterpret_cast<std::intptr_t>(&this->macroReporterWndInfo), 0, 0, 0);
-    this->macroReporterVisible = true;
+    this->macroReporterWndInfo.visible = true;
     break;
   case WID_MACROUSERINFOWND:
     window = this->macroUserInfoWnd;

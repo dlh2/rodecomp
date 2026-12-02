@@ -3672,7 +3672,6 @@ void CGameMode::ReceiveFeedConfig4(volatile unsigned char state, bool option, bo
 // FUNCTION: fn_22133
 void CGameMode::ReceiveLongParChange(const unsigned char* data) {
   const auto* packet = reinterpret_cast<const LongParChangePacket*>(data);
-  bool refresh = true;
   switch (packet->type) {
   case SP_BASEEXP:
     if (g_session.IsAdminSubMode(ADMIN_SUBMODE_EXP_DEBUG)) {
@@ -3688,9 +3687,11 @@ void CGameMode::ReceiveLongParChange(const unsigned char* data) {
       }
     }
     g_session.m_exp = packet->value;
+    g_session.InvalidateWindowFrames();
     break;
   case SP_JOBEXP:
     g_session.m_jobExp = packet->value;
+    g_session.InvalidateWindowFrames();
     break;
   case SP_ZENY:
     if (this->isWaitingCancelExchangeItem) {
@@ -3699,19 +3700,16 @@ void CGameMode::ReceiveLongParChange(const unsigned char* data) {
     }
     g_session.m_zeny = static_cast<int>(packet->value);
     g_session.RefreshHpSpWindows();
+    g_session.InvalidateWindowFrames();
     break;
   case SP_NEXTBASEEXP:
     g_session.m_nextExp = packet->value;
+    g_session.InvalidateWindowFrames();
     break;
   case SP_NEXTJOBEXP:
     g_session.m_nextJobExp = packet->value;
-    break;
-  default:
-    refresh = false;
-    break;
-  }
-  if (refresh) {
     g_session.InvalidateWindowFrames();
+    break;
   }
 
   static_cast<UIINT64BarGraph*>(g_windowMgr.basicInfoWnd->baseExpBar)->SetValues(g_session.m_exp, g_session.m_nextExp);
@@ -4215,7 +4213,7 @@ void CGameMode::ReceiveNotifyGroundSkill(const unsigned char* packet) {
       for (int degrees = 0; degrees < 1080; degrees += 72) {
         const float radius = static_cast<float>(std::max(std::rand() % 20, 0)) + g_fireflyModeFive;
         matrix rotation;
-        rotation.MakeYRotation(static_cast<float>(degrees) / g_angleDivisor * g_piApprox);
+        rotation.MakeYRotation(static_cast<float>(degrees) / g_angleDivisor * 3.141592f);
         vector3d position;
         position.x = rotation.values[0] * radius + rotation.values[3] * 0.0f + rotation.values[6] * 0.0f + rotation.values[9] + center.x;
         position.y = rotation.values[1] * radius + rotation.values[4] * 0.0f + rotation.values[7] * 0.0f + rotation.values[10] + center.y;
@@ -4426,12 +4424,20 @@ struct RodexMailListEntry {
 };
 #pragma pack(pop)
 
+#pragma pack(push, 1)
+struct RodexMailListHeader {
+  /* 0000 */ std::int16_t id;
+  /* 0002 */ std::int16_t length;
+  /* 0004 */ std::uint8_t pageComplete;
+};
+#pragma pack(pop)
+
 // OFFSET: 0x00D68730
 // FUNCTION: fn_22043
 void CGameMode::ReceiveRodexMailList(const unsigned char* packet) {
-  const std::int16_t packetLength = *reinterpret_cast<const std::int16_t*>(packet + 2);
+  const RodexMailListHeader* header = reinterpret_cast<const RodexMailListHeader*>(packet);
   int offset = 5;
-  while (offset < packetLength) {
+  while (header->length > offset) {
     const RodexMailListEntry* entry = reinterpret_cast<const RodexMailListEntry*>(packet + offset);
     RodexMailMap* mails = nullptr;
     switch (entry->openType) {
@@ -4451,7 +4457,7 @@ void CGameMode::ReceiveRodexMailList(const unsigned char* packet) {
       mail.isRead = entry->isRead;
       mail.type = entry->type;
       mail.title.assign(entry->title, entry->titleLength);
-      mail.sender.assign(entry->sender, std::min<std::size_t>(24, std::strlen(entry->sender)));
+      mail.sender.assign(entry->sender, (std::min)(static_cast<std::size_t>(24), std::strlen(entry->sender)));
       const __time32_t now = _time32(nullptr);
       mail.expiresAt = entry->expireTime + now;
       if (entry->openType == MAIL_INBOX_NORMAL && !(mail.type & MAIL_TYPE_NPC) && !g_session.HasCharacterName(mail.sender)) {
@@ -5149,9 +5155,8 @@ void CGameMode::ReceiveOngoingQuestList2(const unsigned char* data) {
     info.m_month = time.tm_mon + 1;
     info.m_day = time.tm_mday;
     info.m_hour = rawEndTime != 0 ? time.tm_hour : 0;
-    const short minute = rawEndTime != 0 ? time.tm_min : 0;
+    info.m_minute = rawEndTime != 0 ? time.tm_min : 0;
     info.m_huntCount = static_cast<char>(entry->huntCount);
-    info.m_minute = minute;
 
     for (int i = 0; i < entry->huntCount; ++i) {
       const auto* hunt = reinterpret_cast<const OngoingQuestHunt2*>(cursor);
@@ -5392,8 +5397,7 @@ void CGameMode::ReceiveRodexReadMail(const unsigned char* data) {
     return;
   }
 
-  RodexMail& mail = found->second;
-  if (!mail.isRead) {
+  if (!found->second.isRead) {
     --g_rodexMailStore->unreadCount;
     if (g_rodexMailStore->unreadCount == 0) {
       if (UIWindow* window = g_windowMgr.LookupWindow(WID_MENUICONWND)) {
@@ -5402,30 +5406,33 @@ void CGameMode::ReceiveRodexReadMail(const unsigned char* data) {
     }
   }
 
-  mail.body.insert(mail.body.end() - mail.body.begin(), text, textLength);
-  mail.hasItem = itemCount;
-  mail.zeny = zeny;
-  mail.isRead = 1;
+  found->second.body.insert(found->second.body.end() - found->second.body.begin(), text, textLength);
+  found->second.hasItem = itemCount;
+  found->second.zeny = zeny;
+  found->second.isRead = 1;
 
   for (long long i = 0; i < packet->itemCount; ++i) {
-    memcpy_s(&mail.attachments.items[i], sizeof(RodexMailItem), &reinterpret_cast<const RodexMailItem*>(packet->text + packet->textLength)[i], sizeof(RodexMailItem));
+    memcpy_s(&found->second.attachments.items[i], sizeof(RodexMailItem), &reinterpret_cast<const RodexMailItem*>(packet->text + packet->textLength)[i], sizeof(RodexMailItem));
 
     ITEM_INFO item;
-    item.identity[0] = mail.attachments.items[i].type;
-    item.identity[2] = mail.attachments.items[i].expireTime;
-    item.quantity = mail.attachments.items[i].quantity;
-    std::memcpy(item.cards, mail.attachments.items[i].cards, sizeof(mail.attachments.items[i].cards));
-    item.SetItemId(mail.attachments.items[i].itemId);
-    item.identified = mail.attachments.items[i].identified;
-    item.damaged = mail.attachments.items[i].damaged;
-    item.refiningLevel = mail.attachments.items[i].refine;
-    item.bindOnEquip = mail.attachments.items[i].wearState;
-    item.sprite = mail.attachments.items[i].bindType;
-    item.optionCount = CountItemSlotOptions(mail.attachments.items[i].options);
+    item.identity[0] = found->second.attachments.items[i].type;
+    item.identity[2] = found->second.attachments.items[i].expireTime;
+    item.quantity = found->second.attachments.items[i].quantity;
+    item.cards[0] = found->second.attachments.items[i].cards[0];
+    item.cards[1] = found->second.attachments.items[i].cards[1];
+    item.cards[2] = found->second.attachments.items[i].cards[2];
+    item.cards[3] = found->second.attachments.items[i].cards[3];
+    item.SetItemId(found->second.attachments.items[i].itemId);
+    item.identified = found->second.attachments.items[i].identified;
+    item.damaged = found->second.attachments.items[i].damaged;
+    item.refiningLevel = found->second.attachments.items[i].refine;
+    item.bindOnEquip = found->second.attachments.items[i].wearState;
+    item.sprite = found->second.attachments.items[i].bindType;
+    item.optionCount = CountItemSlotOptions(found->second.attachments.items[i].options);
     for (long long option = 0; option < item.optionCount; ++option) {
-      item.options[option] = mail.attachments.items[i].options[option];
+      item.options[option] = found->second.attachments.items[i].options[option];
     }
-    item.grade = mail.attachments.items[i].grade;
+    item.grade = found->second.attachments.items[i].grade;
     g_session.AddItemToFreeSlot(item);
   }
 
@@ -5808,7 +5815,7 @@ void CGameMode::ReceiveStatusChangeNotice(const unsigned char* data) {
   }
 
   char name[256];
-  std::sprintf(name, g_emptyText);
+  std::sprintf(name, "");
   if (packet->aid != g_session.m_aid) {
     std::sprintf(name, LookupMessage(MSI_CHARACTER_NAME), member.name.c_str());
   }
@@ -5918,7 +5925,7 @@ void CGameMode::ReceiveStatusChangeNotice(const unsigned char* data) {
       std::sprintf(message, LookupMessage(MSI_ENST_ADRENALINE));
       break;
     case EFST_TRICKDEAD:
-      std::sprintf(message, g_emptyText);
+      std::sprintf(message, "");
       if (packet->aid == g_session.m_aid) {
         this->scene->player->SetAction(SPRITE_ACTION_DEAD, 4, MT_ONETIME);
         this->scene->player->render.isMotionFreezed = true;
@@ -5940,7 +5947,7 @@ void CGameMode::ReceiveStatusChangeNotice(const unsigned char* data) {
       if (packet->aid == g_session.m_aid) {
         g_soundMgr->PlayWave("lava_golem_move.wav", 0.0f, 0.0f, 0.0f, 250, 40, 1.0f, 0);
       }
-      std::sprintf(message, g_emptyText);
+      std::sprintf(message, "");
       break;
     case EFST_PROVOKE:
     case EFST_ENDURE:
@@ -6219,13 +6226,13 @@ void CGameMode::ReceiveStatusChangeNotice(const unsigned char* data) {
     case EFST_SOULFALCON:
     case EFST_SOULGOLEM:
     case EFST_ASSUMPTIO_BUFF:
-      std::sprintf(message, g_emptyText);
+      std::sprintf(message, "");
       break;
     case EFST_DA_ILLUSION:
       if (packet->aid == g_session.m_aid) {
         g_session.guildLeader = 1;
       }
-      std::sprintf(message, g_emptyText);
+      std::sprintf(message, "");
       break;
     case EFST_FOOD_STR:
     case EFST_FOOD_STR_CASH:
@@ -6388,7 +6395,7 @@ void CGameMode::ReceiveStatusChangeNotice(const unsigned char* data) {
       std::sprintf(message, LookupMessage(MSI_DSST_ADRENALINE));
       break;
     case EFST_TRICKDEAD:
-      std::sprintf(message, g_emptyText);
+      std::sprintf(message, "");
       if (g_session.m_aid == packet->aid) {
         this->scene->player->SetState(ST_STAND, 1);
         this->scene->player->render.isMotionFreezed = false;
@@ -6546,7 +6553,7 @@ void CGameMode::ReceiveStatusChangeNotice(const unsigned char* data) {
           g_effectMgr->Retire(player->render.accountId, EF_MINEFFECT_ROLLINGCUTTER_01 + i);
         }
       }
-      std::sprintf(message, g_emptyText);
+      std::sprintf(message, "");
       break;
     case EFST_PROVOKE:
     case EFST_ENDURE:
@@ -6833,25 +6840,25 @@ void CGameMode::ReceiveStatusChangeNotice(const unsigned char* data) {
     case EFST_SOULFALCON:
     case EFST_SOULGOLEM:
     case EFST_ASSUMPTIO_BUFF:
-      std::sprintf(message, g_emptyText);
+      std::sprintf(message, "");
       break;
     case EFST_SIREN:
       if (packet->aid == g_session.m_aid) {
         this->scene->player->SendMsg(nullptr, AM_DELETE_EFFECT, EF_HEARTASURA, 0, 0, 0, 0, 0);
       }
-      std::sprintf(message, g_emptyText);
+      std::sprintf(message, "");
       break;
     case EFST_DEEP_SLEEP:
       if (packet->aid == g_session.m_aid) {
         this->scene->player->SendMsg(nullptr, AM_DELETE_SLEEP_EFFECT, 0, 0, 0, 0, 0, 0);
       }
-      std::sprintf(message, g_emptyText);
+      std::sprintf(message, "");
       break;
     case EFST_NETHERWORLD:
       if (packet->aid == g_session.m_aid) {
         this->scene->player->SendMsg(nullptr, AM_DELETE_EFFECT, EF_NPC_STOP, 0, 0, 0, 0, 0);
       }
-      std::sprintf(message, g_emptyText);
+      std::sprintf(message, "");
       break;
     case EFST_WUGDASH:
       if (packet->aid == g_session.m_aid) {
@@ -6860,13 +6867,13 @@ void CGameMode::ReceiveStatusChangeNotice(const unsigned char* data) {
           player->SendMsg(nullptr, AM_DELETE_EFFECT, EF_BUNSINJYUTSU2, 0, 0, 0, 0, 0);
         }
       }
-      std::sprintf(message, g_emptyText);
+      std::sprintf(message, "");
       break;
     case EFST_DA_ILLUSION:
       if (packet->aid == g_session.m_aid) {
         g_session.guildLeader = 0;
       }
-      std::sprintf(message, g_emptyText);
+      std::sprintf(message, "");
       break;
     case EFST_FOOD_STR:
     case EFST_FOOD_STR_CASH:

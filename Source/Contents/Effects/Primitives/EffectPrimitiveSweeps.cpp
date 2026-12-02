@@ -42,7 +42,7 @@ __declspec(safebuffers) void CEffectPrim::RenderSpinSquares(matrix& wtm) {
     vec4.y = 0.0f;
 
     int angle = angle1 + (angle1 < 270 ? 90 : -270);
-    radius += radius * g_sinTable[static_cast<int>(tilt)] * g_fireflyNormalDrift;
+    radius += radius * g_sinTable[static_cast<int>(tilt)] * 0.05f;
     vec1.x = radius * g_cosTable[angle1];
     vec1.z = radius * g_sinTable[angle1];
     vec2.x = radius * g_cosTable[angle];
@@ -120,7 +120,7 @@ __declspec(safebuffers) void CEffectPrim::RenderSpinSquare(
   vec3.y = 0.0f;
   vec4.y = 0.0f;
 
-  const float radius = distance * g_sinTable[static_cast<int>(tilt)] * g_fireflyNormalDrift + scaled;
+  const float radius = distance * g_sinTable[static_cast<int>(tilt)] * 0.05f + scaled;
   const int angle2 = angle1 + (angle1 < 270 ? 90 : -270);
   vec1.x = radius * g_cosTable[angle1];
   vec1.z = radius * g_sinTable[angle1];
@@ -248,10 +248,18 @@ void CEffectPrim::RenderBladeQuads(matrix& wtm) {
     EffectPrimitiveSlot& slot = this->state.slots[ec];
     if (slot.life == 1 && slot.alphaB > 0) {
       const int angle = slot.riseAngle;
-      const int angle1 = angle + (angle >= 2 ? -2 : 358);
-      const int angle2 = angle + (angle < 358 ? 2 : -358);
-      const int angle3 = angle + (angle >= 182 ? -182 : 178);
-      const int angle4 = angle + (angle >= 178 ? -178 : 182);
+      int angle1 = angle - 2;
+      if (angle1 < 0) {
+        angle1 += 360;
+      }
+      int angle2 = angle + 2;
+      if (angle2 >= 360) {
+        angle2 -= 360;
+      }
+      int angle3 = angle - 182;
+      if (angle3 < 0) {
+        angle3 += 360;
+      }
       const float distance = slot.distance;
       const float height = slot.height[0];
       const float cosRot = g_cosTable[slot.rotStart];
@@ -266,6 +274,10 @@ void CEffectPrim::RenderBladeQuads(matrix& wtm) {
       vec3.x = distance * g_cosTable[angle3] * cosRot;
       vec3.y = distance * g_cosTable[angle3] * sinRot + height;
       vec3.z = distance * g_sinTable[angle3];
+      int angle4 = slot.riseAngle + 182;
+      if (angle4 >= 360) {
+        angle4 -= 360;
+      }
       vec4.x = distance * g_cosTable[angle4] * cosRot;
       vec4.y = distance * g_cosTable[angle4] * sinRot + height;
       vec4.z = distance * g_sinTable[angle4];
@@ -286,10 +298,14 @@ void CEffectPrim::RenderBladeQuads(matrix& wtm) {
       }
 
       const int angleB = slot.riseAngle;
-      const int angleB1 = angleB + (angleB >= 8 ? -8 : 352);
-      const int angleB2 = angleB + (angleB < 352 ? 8 : -352);
-      const int angleB3 = angleB + (angleB >= 188 ? -188 : 172);
-      const int angleB4 = angleB + (angleB >= 172 ? -172 : 188);
+      int angleB1 = angleB - 8;
+      if (angleB1 < 0) {
+        angleB1 += 360;
+      }
+      int angleB2 = angleB + 8;
+      if (angleB2 >= 360) {
+        angleB2 -= 360;
+      }
       const float distanceB = slot.distance;
       const float heightB = slot.height[0];
       const float cosRotB = g_cosTable[slot.rotStart];
@@ -301,9 +317,17 @@ void CEffectPrim::RenderBladeQuads(matrix& wtm) {
       vec2.x = distanceB * g_cosTable[angleB2] * cosRotB;
       vec2.y = distanceB * g_cosTable[angleB2] * sinRotB + heightB;
       vec2.z = distanceB * g_sinTable[angleB2];
+      int angleB3 = slot.riseAngle - 188;
+      if (angleB3 < 0) {
+        angleB3 += 360;
+      }
       vec3.x = distanceB * g_cosTable[angleB3] * cosRotB;
       vec3.y = distanceB * g_cosTable[angleB3] * sinRotB + heightB;
       vec3.z = distanceB * g_sinTable[angleB3];
+      int angleB4 = angleB + 188;
+      if (angleB4 >= 360) {
+        angleB4 -= 360;
+      }
       vec4.x = distanceB * g_cosTable[angleB4] * cosRotB;
       vec4.y = distanceB * g_cosTable[angleB4] * sinRotB + heightB;
       vec4.z = distanceB * g_sinTable[angleB4];
@@ -527,18 +551,18 @@ void CEffectPrim::RenderJitterSweeps(matrix& wtm) {
       vector3d start;
       vector3d end;
       const float depth = -this->state.slots[layer].distance;
-      start.x = g_cosTable[this->state.slots[layer].riseAngle] * radius1 + jitterX[i];
-      start.y = depth * g_sinTable[static_cast<short>(height1)] * this->state.slots[layer].vecTNow.x + (jitterY[i] - 2.0f);
       start.z = g_sinTable[this->state.slots[layer].riseAngle] * radius1 + jitterZ[i];
+      start.y = depth * g_sinTable[static_cast<short>(height1)] * this->state.slots[layer].vecTNow.x + (jitterY[i] - 2.0f);
+      start.x = g_cosTable[this->state.slots[layer].riseAngle] * radius1 + jitterX[i];
       float height2 = this->state.slots[layer].height[i + 1];
       float radius2 = 0.0f;
       if (height2 > 0.0f) {
         radius2 += height2 / 90.0f * this->state.slots[layer].distance;
       }
+      short facing = static_cast<short>(height2);
       end.x = g_cosTable[this->state.slots[layer].riseAngle] * radius2 + jitterX[i + 1];
       end.z = g_sinTable[this->state.slots[layer].riseAngle] * radius2 + jitterZ[i + 1];
-      end.y = depth * g_sinTable[static_cast<short>(height2)] * this->state.slots[layer].vecTNow.x + (jitterY[i + 1] - 2.0f);
-      short facing = static_cast<short>(height2);
+      end.y = depth * g_sinTable[facing] * this->state.slots[layer].vecTNow.x + (jitterY[i + 1] - 2.0f);
       this->Get_Angle(start.x - end.x, start.z - end.z, &facing);
       start += this->state.slots[layer].vecBNow;
       end += this->state.slots[layer].vecBNow;

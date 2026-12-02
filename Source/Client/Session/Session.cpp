@@ -1119,9 +1119,10 @@ int CSession::GetTalkType(const char* text, int* talkType, std::string* parts) {
   } else if (tokenizer[0] == "/v" || tokenizer[0] == "/" "\xA4\xBD") {
     *talkType = TT_VOLUME;
     if (tokenizer.TokenCount() < 2) {
+      const int volumeValue = g_soundMgr->sampleVolume;
       char volume[36];
-      _itoa(g_soundMgr->sampleVolume, volume, 10);
-      parts[0].assign(volume, std::strlen(volume));
+      _itoa(volumeValue, volume, 10);
+      parts[0] = volume;
     } else {
       parts[0] = tokenizer[1];
     }
@@ -1129,9 +1130,10 @@ int CSession::GetTalkType(const char* text, int* talkType, std::string* parts) {
   } else if (tokenizer[0] == "/" "bv" || tokenizer[0] == "/" "\xA4\xD0" "\xA4\xBD") {
     *talkType = TT_BVOLUME;
     if (tokenizer.TokenCount() < 2) {
+      const int volumeValue = g_soundMgr->Volume();
       char volume[36];
-      _itoa(g_soundMgr->Volume(), volume, 10);
-      parts[0].assign(volume, std::strlen(volume));
+      _itoa(volumeValue, volume, 10);
+      parts[0] = volume;
     } else {
       parts[0] = tokenizer[1];
     }
@@ -1150,12 +1152,12 @@ int CSession::GetTalkType(const char* text, int* talkType, std::string* parts) {
     offset = -1;
   } else if (tokenizer[0] == "/red") {
     *talkType = TT_IS_REDCELL;
+    offset = -1;
     for (int index = 1; index < tokenizer.TokenCount(); ++index) {
       const std::string& token = tokenizer[index];
       parts[0].append(token.c_str(), token.size());
       parts[0].append(" ");
     }
-    offset = -1;
   } else if ((tokenizer[0] == "/" "\xB0\xC5" "\xB7\xA1" || tokenizer[0] == "/" "r" "j" "f" "o" || tokenizer[0] == "/" "\xB1\xB3" "\xC8\xAF" || tokenizer[0] == "/" "r" "y" "g" "h" "k" "s" || tokenizer[0] == "/" "deal" || tokenizer[0] == "/" "\xA4\xB7" "\xA4\xA7" "\xB9\xCC") && tokenizer.TokenCount() == 2) {
     *talkType = TT_REQ_EXCHANGE_ITEM;
     parts[0] = tokenizer[1];
@@ -1190,13 +1192,13 @@ int CSession::GetTalkType(const char* text, int* talkType, std::string* parts) {
   } else if ((tokenizer[0] == "/맵이동" || tokenizer[0] == "/mapmove" || tokenizer[0] == "/mm") && tokenizer.TokenCount() > 1) {
     *talkType = TT_REQ_MOVETO_MAP;
     parts[0] = tokenizer[1];
+    offset = -1;
     if (tokenizer.TokenCount() == 4) {
-      parts[2] = tokenizer[3];
       parts[1] = tokenizer[2];
+      parts[2] = tokenizer[3];
     } else {
       parts[1] = parts[2] = "0";
     }
-    offset = -1;
   } else if ((tokenizer[0] == "/제명" || tokenizer[0] == "/wpaud" || tokenizer[0] == "/expel") && tokenizer.TokenCount() == 2) {
     *talkType = TT_REQ_EXPEL_GROUP_MEMBER;
     parts[0] = tokenizer[1];
@@ -1303,7 +1305,8 @@ int CSession::GetTalkType(const char* text, int* talkType, std::string* parts) {
     *talkType = TT_SIYEON_STATUS;
     g_modeMgr.GetGameMode()->SendMsg(MM_ADVANCED_STATUS_CHANGE, SP_CRT, std::atoi(tokenizer[1].c_str()), 0, 0);
   } else if (tokenizer[0] == "/hi") {
-    std::string message("");
+    std::string message;
+    message = "";
     *talkType = TT_EX_HI;
     if (tokenizer.TokenCount() > 1) {
       parts[0] = tokenizer[1];
@@ -1339,15 +1342,15 @@ int CSession::GetTalkType(const char* text, int* talkType, std::string* parts) {
     parts[0] = tokenizer[1];
   } else if ((tokenizer[0] == "/navi" || tokenizer[0] == "/navigation") && tokenizer.TokenCount() >= 3) {
     *talkType = TT_NAVIGATION;
+    offset = -1;
     parts[0] = tokenizer[1];
     parts[1] = tokenizer[2];
-    offset = -1;
   } else if ((tokenizer[0] == "/navi2" || tokenizer[0] == "/navigation2") && tokenizer.TokenCount() >= 4) {
     *talkType = TT_NAVIGATION2;
+    offset = -1;
     parts[0] = tokenizer[1];
     parts[1] = tokenizer[2];
     parts[2] = tokenizer[3];
-    offset = -1;
   } else if (tokenizer[0] == "/naviopen") {
     *talkType = TT_NAVIGATION3;
     offset = -1;
@@ -1375,24 +1378,24 @@ int CSession::GetTalkType(const char* text, int* talkType, std::string* parts) {
     offset = -1;
   } else if (tokenizer[0] == "/매크로확인" || tokenizer[0] == "/macro_preview" || tokenizer[0] == "/mp") {
     *talkType = TT_MACRO_PREVIEW;
+    offset = -1;
     if (tokenizer.TokenCount() >= 2) {
       parts[0] = tokenizer[1];
     }
-    offset = -1;
   } else if (tokenizer[0] == "/매크로신고" || tokenizer[0] == "/macro_detector" || tokenizer[0] == "/md") {
     *talkType = TT_MACRO_DETECTOR;
+    offset = -1;
     if (tokenizer.TokenCount() >= 2) {
       parts[0] = tokenizer[1];
     }
-    offset = -1;
   } else if (tokenizer[0] == "/setcamera" && tokenizer.TokenCount() > 2) {
     *talkType = TT_SET_CAMERA;
     parts[0] = tokenizer[1];
     parts[1] = tokenizer[2];
+    offset = -1;
     if (tokenizer.TokenCount() == 4) {
       parts[2] = tokenizer[3];
     }
-    offset = -1;
   } else if (tokenizer[0] == "/resetcooltime" || tokenizer[0] == "/rct") {
     *talkType = TT_RESET_COOLTIME;
     offset = -1;
@@ -1870,7 +1873,7 @@ static_assert(sizeof(PACKET_CZ_USE_SKILL_END) == 4);
 // OFFSET: 0x00E2ED90
 // FUNCTION: fn_24151
 void CSession::AddPendingActorName(std::uint32_t id) {
-  this->pendingActorNames.insert(static_cast<std::uint32_t>(id));
+  this->pendingActorNames.ids.insert(static_cast<std::uint32_t>(id));
 }
 
 // OFFSET: 0x00E2F3B0
@@ -3448,24 +3451,6 @@ void CSession::ClearStoreSearchResults() {
   this->storeSearchOwnerAid = INVALID_AID;
 }
 
-// OFFSET: 0x00D8D9E0
-// FUNCTION: fn_22269
-void CSession::ClearAchievements() {
-  CSession* volatile self = this;
-  this->achievements.clear();
-  this->achievementLevel = 0;
-  this->achievementCompleted = 0;
-  this->achievementTotal = 0;
-  this->jobTitles.clear();
-  this->achievementScore = 0;
-  this->achievementIds.clear();
-  this->jobTitle = 0;
-  for (SessionRecord6178& record : this->trackedAchievements) {
-    record.objectives.clear();
-  }
-  self->trackedAchievements.clear();
-}
-
 namespace {
 struct ParameterNameLess {
   // INLINED
@@ -4145,7 +4130,7 @@ void CSession::InitCommandTables() {
 
 // OFFSET: 0x00DC2710
 // FUNCTION: fn_22757
-SessionTraits::SessionTraits() {
+__declspec(noinline) SessionTraits::SessionTraits() {
 }
 
 // OFFSET: 0x00DC2B20
@@ -4244,7 +4229,7 @@ void CSession::LoadLuaDataFiles() {
   this->m_hotkeyScript->Load("Lua Files\\DataInfo\\NPCIdentity", true, false);
   this->m_hotkeyScript->Load("Lua Files\\DataInfo\\jobName_F", true, false);
   this->m_hotkeyScript->Load("Lua Files\\DataInfo\\jobName", true, false);
-  this->m_hotkeyScript->Load(OBFUSCATE_TEXT("Lua Files\\DataInfo\\PetInfo", 0x35E5656B5DEDCD75ULL), true, false);
+  this->m_hotkeyScript->Load(OBFUSCATE_ARRAY("Lua Files\\DataInfo\\PetInfo", 0x35E5656B5DEDCD75ULL, char).Text(), true, false);
   this->m_hotkeyScript->Load("Lua Files\\DataInfo\\AccessoryId", true, false);
   this->m_hotkeyScript->Load("Lua Files\\DataInfo\\accName_F", true, false);
   this->m_hotkeyScript->Load("Lua Files\\DataInfo\\accName", true, false);
@@ -4265,13 +4250,13 @@ void CSession::LoadLuaDataFiles() {
   }
   this->m_hotkeyScript->Load("Lua Files\\SkillInfoz\\jobinheritlist", true, false);
   this->m_hotkeyScript->Load("Lua Files\\SkillInfoz\\SkillID", true, false);
-  this->m_hotkeyScript->Load(OBFUSCATE_TEXT("Lua Files\\SkillInfoz\\SkillInfoList", 0x4941FD9F21BBB9FDULL), true, false);
-  this->m_hotkeyScript->Load(OBFUSCATE_TEXT("Lua Files\\SkillInfoz\\SkillDescript", 0x891B232D09451965ULL), true, false);
+  this->m_hotkeyScript->Load(OBFUSCATE_ARRAY("Lua Files\\SkillInfoz\\SkillInfoList", 0x4941FD9F21BBB9FDULL, char).Text(), true, false);
+  this->m_hotkeyScript->Load(OBFUSCATE_ARRAY("Lua Files\\SkillInfoz\\SkillDescript", 0x891B232D09451965ULL, char).Text(), true, false);
   this->m_hotkeyScript->Load("Lua Files\\SkillInfoz\\SkillDelayList", true, false);
   this->m_hotkeyScript->Load("Lua Files\\SkillInfoz\\SkillInfo_F", true, false);
   this->m_hotkeyScript->Load("Lua Files\\SkillInfoz\\skilltreeview", true, false);
   this->m_hotkeyScript->Load("Lua Files\\StateIcon\\EFSTIDs", true, false);
-  this->m_hotkeyScript->Load(OBFUSCATE_TEXT("Lua Files\\StateIcon\\StateIconInfo", 0x758F1D0B4F7705B9ULL), true, false);
+  this->m_hotkeyScript->Load(OBFUSCATE_ARRAY("Lua Files\\StateIcon\\StateIconInfo", 0x758F1D0B4F7705B9ULL, char).Text(), true, false);
   this->m_hotkeyScript->Load("Lua Files\\StateIcon\\StateIconInfo_F", true, false);
   this->m_hotkeyScript->Load("Lua Files\\StateIcon\\StateIconImgInfo", true, false);
   this->m_hotkeyScript->Load("System\\LuaFiles514\\OptionInfo", false, true);
@@ -4317,7 +4302,7 @@ void CSession::LoadLuaDataFiles() {
   this->m_hotkeyScript->Load("Lua Files\\DataInfo\\KafraMoveMapServiceList_F", true, false);
   this->LoadNavigationScripts();
   this->m_hotkeyScript->Load("Lua Files\\DataInfo\\HelpMsgStr", true, false);
-  this->m_hotkeyScript->Load(OBFUSCATE_TEXT("Lua Files\\EntryQueue\\EntryQueueList", 0xD1413DBB01CD8B51ULL), true, false);
+  this->m_hotkeyScript->Load(OBFUSCATE_ARRAY("Lua Files\\EntryQueue\\EntryQueueList", 0xD1413DBB01CD8B51ULL, char).Text(), true, false);
   this->m_hotkeyScript->Load("Lua Files\\DataInfo\\WeaponTable", true, false);
   this->m_hotkeyScript->Load("Lua Files\\DataInfo\\WeaponTable_F", true, false);
   this->m_hotkeyScript->Load("Lua Files\\DataInfo\\JobIdentity", true, false);
@@ -4347,14 +4332,14 @@ void CSession::LoadLuaDataFiles() {
   }
 
   this->m_hotkeyScript->Load("Lua Files\\SignBoardList_F", true, false);
-  this->m_hotkeyScript->Load(OBFUSCATE_TEXT("Lua Files\\SignBoardList", 0x637B959D55771F69ULL), true, false);
+  this->m_hotkeyScript->Load(OBFUSCATE_ARRAY("Lua Files\\SignBoardList", 0x637B959D55771F69ULL, char).Text(), true, false);
   this->m_hotkeyScript->Load("Lua Files\\StylingShop\\StylingShopInfo_F", true, false);
   this->m_hotkeyScript->Load("Lua Files\\StylingShop\\StylingShopInfo", true, false);
   this->m_hotkeyScript->Load("Lua Files\\EffectTool\\ForceRenderEffect", true, false);
   this->m_hotkeyScript->Load("Lua Files\\OffsetItemPos\\OffsetItemPos_F", true, false);
   this->m_hotkeyScript->Load("Lua Files\\OffsetItemPos\\OffsetItemPos", true, false);
-  this->m_hotkeyScript->Load(OBFUSCATE_TEXT("Lua Files\\datainfo\\LapineDdukDDakBox", 0x2BAD156DE3E1F9D9ULL), true, false);
-  this->m_hotkeyScript->Load(OBFUSCATE_TEXT("Lua Files\\datainfo\\LapineUpgradeBox", 0x75ADC57D87EFBD8FULL), true, false);
+  this->m_hotkeyScript->Load(OBFUSCATE_ARRAY("Lua Files\\datainfo\\LapineDdukDDakBox", 0x2BAD156DE3E1F9D9ULL, char).Text(), true, false);
+  this->m_hotkeyScript->Load(OBFUSCATE_ARRAY("Lua Files\\datainfo\\LapineUpgradeBox", 0x75ADC57D87EFBD8FULL, char).Text(), true, false);
   this->m_hotkeyScript->Load("Lua Files\\transparentItem\\transparentItem", true, false);
   this->m_hotkeyScript->Load("Lua Files\\transparentItem\\transparentItem_f", true, false);
   this->LoadRobeAlpha();
@@ -4362,12 +4347,12 @@ void CSession::LoadLuaDataFiles() {
   this->m_hotkeyScript->Load("Lua Files\\DataInfo\\TB_Layer_Priority", true, false);
   this->m_hotkeyScript->Load("Lua Files\\datainfo\\tb_cashshop_banner", true, false);
   this->m_hotkeyScript->Load("Lua Files\\datainfo\\tb_stoveshop_banner", true, false);
-  this->m_hotkeyScript->Load(OBFUSCATE_TEXT("Lua Files\\Agit\\AgitConfig", 0xEDC74F6D13DF71EFULL), true, false);
-  this->m_hotkeyScript->Load(OBFUSCATE_TEXT("Lua Files\\Agit\\AgitConfig_F", 0xF161095D0DE18F95ULL), true, false);
+  this->m_hotkeyScript->Load(OBFUSCATE_ARRAY("Lua Files\\Agit\\AgitConfig", 0xEDC74F6D13DF71EFULL, char).Text(), true, false);
+  this->m_hotkeyScript->Load(OBFUSCATE_ARRAY("Lua Files\\Agit\\AgitConfig_F", 0xF161095D0DE18F95ULL, char).Text(), true, false);
   this->m_hotkeyScript->Load("Lua Files\\datainfo\\tb_checkAttendance_banner", true, false);
-  this->m_hotkeyScript->Load(OBFUSCATE_TEXT("Lua Files\\DamageSkin\\DamageSkinList", 0x0B7109397F6B1387ULL), true, false);
-  this->m_hotkeyScript->Load(OBFUSCATE_TEXT("Lua Files\\DamageSkin\\DamageSkinInfo", 0x03772763F96D9DA5ULL), true, false);
-  this->m_hotkeyScript->Load(OBFUSCATE_TEXT("Lua Files\\DamageSkin\\DamageSkinInfo_F", 0xC517FB932D95BB6DULL), true, false);
+  this->m_hotkeyScript->Load(OBFUSCATE_ARRAY("Lua Files\\DamageSkin\\DamageSkinList", 0x0B7109397F6B1387ULL, char).Text(), true, false);
+  this->m_hotkeyScript->Load(OBFUSCATE_ARRAY("Lua Files\\DamageSkin\\DamageSkinInfo", 0x03772763F96D9DA5ULL, char).Text(), true, false);
+  this->m_hotkeyScript->Load(OBFUSCATE_ARRAY("Lua Files\\DamageSkin\\DamageSkinInfo_F", 0xC517FB932D95BB6DULL, char).Text(), true, false);
   g_cashEmotionMgr->LoadScripts();
   this->m_hotkeyScript->Load("Lua Files\\AdventureGuide\\AvailableJobList_F", true, false);
   this->m_hotkeyScript->Load("Lua Files\\AdventureGuide\\AvailableJobList", true, false);

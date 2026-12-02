@@ -1486,11 +1486,11 @@ void CFootprintStrEffect::Render() {
 // OFFSET: 0x00714250
 // FUNCTION: fn_07259
 CFromTheAbyssEffect::CFromTheAbyssEffect() : CEffect(EF_NONE), maxLevel(5), level(0) {
-  this->waves[0] = AbyssWave(0.8f, vector3d{-4.8f, -9.1f});
-  this->waves[1] = AbyssWave(0.6f, vector3d{-3.4f, -12.8f});
-  this->waves[2] = AbyssWave(0.5f, vector3d{-0.7f, -14.0f});
-  this->waves[3] = AbyssWave(0.7f, vector3d{2.7f, -14.0f});
-  this->waves[4] = AbyssWave(0.4f, vector3d{4.3f, -10.0f});
+  this->waves[0] = AbyssWave(0.8f, {-4.8f, -9.1f});
+  this->waves[1] = AbyssWave(0.6f, {-3.4f, -12.8f});
+  this->waves[2] = AbyssWave(0.5f, {-0.7f, -14.0f});
+  this->waves[3] = AbyssWave(0.7f, {2.7f, -14.0f});
+  this->waves[4] = AbyssWave(0.4f, {4.3f, -10.0f});
 }
 
 // OFFSET: 0x00715160
@@ -1554,8 +1554,9 @@ void CFromTheAbyssEffect::UpdateParticle(std::pair<long long, AbyssParticle> par
   case ABYSS_PARTICLE_DIE:
     if (IsEmitterAlive(emitter) != true) {
       FreeParticle(emitter);
-      this->particles[id].kind = ABYSS_PARTICLE_INACTIVE;
-      this->particles[id].emitter = nullptr;
+      AbyssParticle& entry = this->particles[id];
+      entry.kind = ABYSS_PARTICLE_INACTIVE;
+      entry.emitter = nullptr;
       return;
     }
     FollowAbyssOwner(this, emitter);
@@ -1810,9 +1811,7 @@ CHawkVumerangEffect::CHawkVumerangEffect()
       countLow(10),
       countHigh(0),
       angularRange(6.283184051513672),
-      orbitOffsetX(0),
-      orbitOffsetY(-17.0f),
-      orbitOffsetZ(0),
+      orbitOffset({0.0f, -17.0f, 0.0f}),
       targetPosition({0.0f, 0.0f, 0.0f}),
       originPosition({0.0f, 0.0f, 0.0f}),
       orbitCenter({0.0f, 0.0f, 0.0f}) {
@@ -1864,7 +1863,7 @@ void CHawkVumerangEffect::OnProcess() {
     const float sine = static_cast<float>(ClientSin(static_cast<float>(angle)) * this->orbitRadius);
     const float cosine = static_cast<float>(ClientCos(static_cast<float>(angle)) * this->orbitRadius);
     const vector3d orbit = Add(this->orbitCenter, vector3d{cosine, 0.0f, sine});
-    particle->position = Add(orbit, vector3d{this->orbitOffsetX, this->orbitOffsetY, this->orbitOffsetZ});
+    particle->position = Add(orbit, this->orbitOffset);
     this->emitters.push_front(particle);
   } else {
     this->finishedEmitters.push_back(particle);
@@ -2230,7 +2229,7 @@ void CNewCloudKillEffect::OnProcess() {
         particle->angle = static_cast<float>(angle);
 
         matrix rotation;
-        rotation.MakeZRotation(static_cast<float>(angle) / g_angleDivisor * g_piApprox);
+        rotation.MakeZRotation(static_cast<float>(angle) / g_angleDivisor * 3.141592f);
         rotation.AppendXRotation(1.570796f);
 
         matrix scale;
@@ -2281,9 +2280,9 @@ void CNewCloudKillEffect::OnProcess() {
         particle->angle = static_cast<float>(angle);
 
         matrix rotation;
-        rotation.MakeZRotation(static_cast<float>(angle) / g_angleDivisor * g_piApprox);
+        rotation.MakeZRotation(static_cast<float>(angle) / g_angleDivisor * 3.141592f);
         rotation.AppendXRotation(
-            g_modeMgr.GetGameMode()->camera->camera.pitch / g_angleDivisor * g_piApprox
+            g_modeMgr.GetGameMode()->camera->camera.pitch / g_angleDivisor * 3.141592f
         );
 
         matrix scale;
@@ -2339,7 +2338,7 @@ void CNewCloudKillEffect::OnProcess() {
 
     matrix rotation;
     rotation.MakeXRotation(
-        g_modeMgr.GetGameMode()->camera->camera.pitch / g_angleDivisor * g_piApprox
+        g_modeMgr.GetGameMode()->camera->camera.pitch / g_angleDivisor * 3.141592f
     );
 
     matrix transform;
@@ -2360,9 +2359,9 @@ void CNewCloudKillEffect::OnProcess() {
       scale.SetScale(particle->scale, particle->scale, 1.0f);
 
       matrix rotation;
-      rotation.MakeZRotation(particle->angle / g_angleDivisor * g_piApprox);
+      rotation.MakeZRotation(particle->angle / g_angleDivisor * 3.141592f);
       rotation.AppendXRotation(
-          g_modeMgr.GetGameMode()->camera->camera.pitch / g_angleDivisor * g_piApprox
+          g_modeMgr.GetGameMode()->camera->camera.pitch / g_angleDivisor * 3.141592f
       );
 
       matrix transform;
@@ -2371,7 +2370,7 @@ void CNewCloudKillEffect::OnProcess() {
 
       matrix yaw;
       yaw.MakeYRotation(
-          g_modeMgr.GetGameMode()->camera->camera.yaw / g_angleDivisor * g_piApprox
+          g_modeMgr.GetGameMode()->camera->camera.yaw / g_angleDivisor * 3.141592f
       );
 
       const float offsetX = particle->offsetX;
@@ -2427,7 +2426,7 @@ void CNewCloudKillEffect::OnProcess() {
 
     matrix rotation;
     rotation.MakeXRotation(
-        g_modeMgr.GetGameMode()->camera->camera.pitch / g_angleDivisor * g_piApprox
+        g_modeMgr.GetGameMode()->camera->camera.pitch / g_angleDivisor * 3.141592f
     );
 
     matrix transform;
@@ -3168,7 +3167,7 @@ CEZ2STRParticle* CServantWeaponNewEffect::CreateShot(float angle, int skill) {
 
 // INLINED
 static __forceinline bool IsServantEmitterAlive(CEZ2STRParticle* emitter) {
-  if (emitter->life == 0.0f) {
+  if (0.0f == emitter->life) {
     return true;
   }
 
@@ -3177,9 +3176,9 @@ static __forceinline bool IsServantEmitterAlive(CEZ2STRParticle* emitter) {
 
 // INLINED
 static __forceinline vector3d TransformServantPoint(const matrix& transform, const vector3d point) {
-  return vector3d{point.y * transform.values[3] + point.x * transform.values[0] + point.z * transform.values[6] + transform.values[9],
-                  point.y * transform.values[4] + point.x * transform.values[1] + point.z * transform.values[7] + transform.values[10],
-                  point.y * transform.values[5] + point.x * transform.values[2] + point.z * transform.values[8] + transform.values[11]};
+  return vector3d{point.x * transform.values[0] + point.y * transform.values[3] + point.z * transform.values[6] + transform.values[9],
+                  point.x * transform.values[1] + point.y * transform.values[4] + point.z * transform.values[7] + transform.values[10],
+                  point.x * transform.values[2] + point.y * transform.values[5] + point.z * transform.values[8] + transform.values[11]};
 }
 
 // INLINED
@@ -3359,85 +3358,65 @@ void CNewCloudKillEffect::ResetMistParticle(CParticle* particle) {
   particle->speedParameter = static_cast<float>(ClampedRandom(30)) * 0.01f + 0.05f;
 }
 
+// INLINED
+static void ResetCircleParticle(CParticle* particle) {
+  particle->alpha = 0xFF;
+  particle->angle = 0.0f;
+  particle->elapsedFrames = 60;
+  particle->animationState = 0;
+  particle->InitParticleQuad(particle->vertices);
+}
+
 // OFFSET: 0x0071D760
 // FUNCTION: fn_07335
 void CNewCloudKillEffect::Open() {
   this->circleResetTime = static_cast<int>(timeGetTime());
   this->cloudResetTime = static_cast<int>(timeGetTime());
 
-  CParticle* circle = CreateParticle(&this->positionVector, 5);
-  CParticle* circleEmitter = circle;
-  if (circle) {
+  if (CParticle* circle = CreateParticle(&this->positionVector, 5)) {
     circle->SetTexture("effect\\new_cloud_kill\\ef_cloud_circle.tga");
-    circle->effectId = this->id;
-    circle->columnIndex = 1;
-    circle->rowIndex = 0;
-    circle->groupIndex = 1;
+    SetIndices(circle, this->id, 1, 1, 0);
     circle->scale = 20.0f;
-    circle->alpha = 0xFF;
-    circle->angle = 0;
-    circle->elapsedFrames = 60;
-    circle->animationState = 0;
-    circle->InitParticleQuad(circle->vertices);
-    this->circleEmitters.push_back(circleEmitter);
+    ResetCircleParticle(circle);
+    this->circleEmitters.push_back(circle);
   }
 
   for (int i = 0; i < 100; ++i) {
-    CParticle* particle = CreateParticle(&this->positionVector, 5);
-    CParticle* emitter = particle;
-    if (particle) {
-      particle->effectId = this->id;
-      particle->columnIndex = i;
-      particle->rowIndex = 0;
-      particle->groupIndex = 1;
+    if (CParticle* particle = CreateParticle(&this->positionVector, 5)) {
+      SetIndices(particle, this->id, 1, i, 0);
       particle->SetTexture("effect\\new_cloud_kill\\ef_cloud_kill.tga");
       ResetCloudParticle(particle);
-      this->cloudEmitters.push_back(emitter);
+      this->cloudEmitters.push_back(particle);
     }
   }
 
   for (int i = 0; i < 30; ++i) {
-    CParticle* particle = CreateParticle(&this->positionVector, 5);
-    CParticle* emitter = particle;
-    if (particle) {
-      particle->effectId = this->id;
-      particle->columnIndex = i;
-      particle->rowIndex = 0;
-      particle->groupIndex = 1;
+    if (CParticle* particle = CreateParticle(&this->positionVector, 5)) {
+      SetIndices(particle, this->id, 1, i, 0);
       particle->SetTexture("effect\\new_cloud_kill\\ef_cloud_kill.tga");
       ResetSmokeParticle(particle);
       particle->elapsedFrames = -ClampedRandom(71);
-      this->smokeEmitters.push_back(emitter);
+      this->smokeEmitters.push_back(particle);
     }
   }
 
-  CParticle* lightning = CreateParticle(&this->positionVector, 5);
-  CParticle* lightningEmitter = lightning;
-  if (lightning) {
-    lightning->effectId = this->id;
-    lightning->columnIndex = 1;
-    lightning->rowIndex = 0;
-    lightning->groupIndex = 1;
+  if (CParticle* lightning = CreateParticle(&this->positionVector, 5)) {
+    SetIndices(lightning, this->id, 1, 1, 0);
     lightning->SetTexture("effect\\new_cloud_kill\\ef_comm_lightning_cloud.tga");
     lightning->alpha = 0xFF;
     lightning->depthOffset = 0.035f;
     ResetLightning(lightning);
     lightning->phaseParameter = 50;
-    this->lightningEmitters.push_back(lightningEmitter);
+    this->lightningEmitters.push_back(lightning);
   }
 
   for (int i = 0; i < 30; ++i) {
-    CParticle* particle = CreateParticle(&this->positionVector, 5);
-    CParticle* emitter = particle;
-    if (particle) {
-      particle->effectId = this->id;
-      particle->columnIndex = i;
-      particle->rowIndex = 0;
-      particle->groupIndex = 1;
+    if (CParticle* particle = CreateParticle(&this->positionVector, 5)) {
+      SetIndices(particle, this->id, 1, i, 0);
       particle->SetTexture("effect\\new_cloud_kill\\ef_cloud_kill.tga");
       ResetMistParticle(particle);
       particle->elapsedFrames = -ClampedRandom(80);
-      this->mistEmitters.push_back(emitter);
+      this->mistEmitters.push_back(particle);
     }
   }
 }
@@ -4659,14 +4638,15 @@ struct CylinderSlice {
 __declspec(noinline) CylinderEdge CylinderSlice::ComputePoints(double angle) {
   const float baseZ = static_cast<float>(ClientSin(static_cast<float>(angle)) * this->radius);
   const float baseX = static_cast<float>(ClientCos(static_cast<float>(angle)) * this->radius);
-  __declspec(align(16)) vector3d bottom = {baseX, 0.0f, baseZ};
+  CylinderEdge edge;
+  edge.bottom = vector3d{baseX, 0.0f, baseZ};
   const float offsetZ =
       static_cast<float>(ClientSin(static_cast<float>(angle)) * (this->height * ClientCos(static_cast<float>(this->pitch))));
   const float offsetY = static_cast<float>(this->height * -ClientSin(static_cast<float>(this->pitch)));
   const float offsetX =
       static_cast<float>(ClientCos(static_cast<float>(this->pitch)) * this->height * ClientCos(static_cast<float>(angle)));
-  __declspec(align(16)) vector3d top = {offsetX + bottom.x, offsetY + bottom.y, offsetZ + bottom.z};
-  return CylinderEdge{bottom, top};
+  edge.top = vector3d{offsetX + edge.bottom.x, offsetY + edge.bottom.y, offsetZ + edge.bottom.z};
+  return CylinderEdge{edge.bottom, edge.top};
 }
 
 // OFFSET: 0x0070FC80

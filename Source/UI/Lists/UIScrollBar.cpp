@@ -27,6 +27,7 @@
 #include "UI/Window/InputFocus.h"
 #include "UI/Edit/UIEditCtrl.h"
 #include "UI/Edit/UIEditCtrl_Currency.h"
+#include "UI/Text/UITextViewer.h"
 #include "Render/Text/TextContext.h"
 #include "UI/Buttons/UIBitmapButton2.h"
 #include "UI/Buttons/UINaviLinkButton.h"
@@ -1314,18 +1315,21 @@ int UITreeView::LayoutNodes(std::list<UITreeNode*>& nodes, int x, int y) {
         label->highlighted = 0;
         label->m_highlightColor = 0;
         label->Invalidate();
-        if (this->mouseInside && this->dragNode && this->dropNode && this->highlightColor) {
-          if (this->dropNode == *it) {
-            label = (*it)->labelButton;
-            label->m_highlightColor = this->highlightColor;
-            label->highlighted = 1;
-            label->Invalidate();
-          }
-          if ((*it)->parent && (*it)->parent->labelButton && (*it)->parent->labelButton->highlighted) {
-            label = (*it)->labelButton;
-            label->m_highlightColor = this->highlightColor;
-            label->highlighted = 1;
-            label->Invalidate();
+        if (this->mouseInside && this->dragNode && this->dropNode) {
+          const auto highlightColor = this->highlightColor;
+          if (highlightColor) {
+            if (this->dropNode == *it) {
+              label = (*it)->labelButton;
+              label->highlighted = 1;
+              label->m_highlightColor = highlightColor;
+              label->Invalidate();
+            }
+            if ((*it)->parent && (*it)->parent->labelButton && (*it)->parent->labelButton->highlighted) {
+              label = (*it)->labelButton;
+              label->m_highlightColor = this->highlightColor;
+              label->highlighted = 1;
+              label->Invalidate();
+            }
           }
         }
 
@@ -2006,7 +2010,7 @@ std::string UIChatHisBox::RenderItemLinks(const char* lineText, std::string& sou
     if (encoded.substr(0, 6) == "00000T") {
       const int titleId = g_navigationLinkParser->ItemLinkMessageId(encoded);
       if (g_itemTagOwner->maxTipId >= titleId) {
-        std::string label;
+        std::string label = "";
         const std::string title = g_itemTagOwner->Title(titleId, &label, 17);
         if (!title.empty()) {
           UIItemTagButton* button = this->CreateItemTagButton(title, label, titleId, this, 0x7F00E4);
@@ -2014,8 +2018,7 @@ std::string UIChatHisBox::RenderItemLinks(const char* lineText, std::string& sou
             buttons.push_back(button);
             button->line = static_cast<int>(this->lines.size());
             button->column = this->TextWidth(result.c_str(), 0, 0, 12, 0, 0) - this->horizontalOffset;
-            const std::string buttonLabel(button->label);
-            result.append(buttonLabel.data(), buttonLabel.size());
+            result += std::string(button->label);
           }
         }
         position += static_cast<unsigned>(encoded.size() + g_itemLinkTagEnd.size() + g_itemLinkTagBegin.size());
@@ -2295,22 +2298,19 @@ UIListBoxID::UIListBoxID()
 // FUNCTION: fn_11252
 void UIString::SetText(int width, int height, std::string text) {
   this->SetSize(width, height);
-  const char* chars = text.c_str();
-  if (text.size() == 1 && chars[0] == '\n') {
-    std::string& label = this->text;
+  if (text == "\n") {
     this->Resize(5, 5);
-    label = text;
+    this->text = text;
     return;
   }
 
-  std::string& label = this->text;
   this->ParseTags(text);
   if (this->image.size() != 0) {
-    this->Resize(this->TextWidth(label.c_str(), static_cast<unsigned>(this->text.size()), 0, 12, 0, 0) + 24, 24);
+    this->Resize(this->TextWidth(this->text.c_str(), this->text.size(), 0, 12, 0, 0) + 24, 24);
   } else {
     this->Resize(
-      this->TextWidth(this->text.c_str(), static_cast<unsigned>(this->text.size()), 0, 12, 0, 0),
-      this->TextHeight(label.c_str(), static_cast<unsigned>(this->text.size()), 0, 12, 0, 0)
+      this->TextWidth(this->text.c_str(), this->text.size(), 0, 12, 0, 0),
+      this->TextHeight(this->text.c_str(), this->text.size(), 0, 12, 0, 0)
     );
   }
 }

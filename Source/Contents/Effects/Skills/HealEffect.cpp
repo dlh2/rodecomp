@@ -288,20 +288,19 @@ void CHealEffect::UpdateParticleVertices(CParticle* particle) {
 
     this->RotateToCamera(points);
 
-    const vector3d base = {particle->offsetX, particle->offsetY, particle->offsetZ};
-    const vector3d corner0 = {base.x + points[0].x, base.y + points[0].y, base.z + points[0].z};
-    const vector3d corner1 = {base.x + points[1].x, base.y + points[1].y, base.z + points[1].z};
-    const vector3d corner2 = {base.x + points[2].x, base.y + points[2].y, base.z + points[2].z};
-    const vector3d corner3 = {base.x + points[3].x, base.y + points[3].y, base.z + points[3].z};
+    const vector3d corner0 = {particle->offsetX + points[0].x, particle->offsetY + points[0].y, particle->offsetZ + points[0].z};
+    const vector3d corner1 = {particle->offsetX + points[1].x, particle->offsetY + points[1].y, particle->offsetZ + points[1].z};
+    const vector3d corner2 = {particle->offsetX + points[2].x, particle->offsetY + points[2].y, particle->offsetZ + points[2].z};
+    const vector3d corner3 = {particle->offsetX + points[3].x, particle->offsetY + points[3].y, particle->offsetZ + points[3].z};
 
     particle->vertices[0].x = corner3.x;
     particle->vertices[0].y = corner3.y;
-    particle->vertices[1].x = corner0.x;
     particle->vertices[0].z = corner3.z;
+    particle->vertices[1].x = corner0.x;
     particle->vertices[1].y = corner0.y;
     particle->vertices[1].z = corner0.z;
-    particle->vertices[2].y = corner2.y;
     particle->vertices[2].x = corner2.x;
+    particle->vertices[2].y = corner2.y;
     particle->vertices[2].z = corner2.z;
     particle->vertices[3].x = corner1.x;
     particle->vertices[3].y = corner1.y;
@@ -465,15 +464,14 @@ void CHealEffect::UpdateColumnParticle(CParticle* particle) {
   EffectPoint points[2];
   const float bottomZ = particle->scale * sine;
   const float bottomX = particle->scale * cosine;
-  particle->vertices[3].x = bottomX;
-  particle->vertices[3].y = 0.0f;
-  particle->vertices[3].z = bottomZ;
-
-  const float topX = bottomX + reachX;
-  const float topY = 0.0f - rise;
   const float topZ = bottomZ + reachZ;
-  particle->vertices[1].x = topX;
+  const float topY = 0.0f - rise;
+  const float topX = reachX + bottomX;
+  particle->vertices[3].y = 0.0f;
   particle->vertices[1].y = topY;
+  particle->vertices[3].x = bottomX;
+  particle->vertices[3].z = bottomZ;
+  particle->vertices[1].x = topX;
   particle->vertices[1].z = topZ;
 
   if (segment != 0) {

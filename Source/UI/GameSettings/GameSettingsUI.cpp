@@ -2694,8 +2694,11 @@ void GameSettingsUI::CUIGroupGraphics::OnCreate(int width, int height) {
 
   this->m_adapterCombo = new CUIComboBox<CUIComboItem, RenderAdapter>();
   this->m_adapterCombo->Create(162, 16, 5);
-  this->m_adapterCombo->SetButton(std::string(OBFUSCATE_TEXT("유저인터페이스\\basic_interface\\txtbox_btn_a.bmp", 0x0753A7E1EFA9E139ULL)), std::string(OBFUSCATE_TEXT("유저인터페이스\\basic_interface\\txtbox_btn_a.bmp", 0x7FC1015DFFCF6D19ULL)),
-                                  std::string(OBFUSCATE_TEXT("유저인터페이스\\basic_interface\\txtbox_btn_a.bmp", 0x474DC581D5E98357ULL)), std::string(OBFUSCATE_TEXT("유저인터페이스\\basic_interface\\txtbox_btn_a.bmp", 0x3F557BE333F95F6DULL)));
+  this->m_adapterCombo->SetButton(
+      OBFUSCATE_TEXT("유저인터페이스\\basic_interface\\txtbox_btn_a.bmp", 0x0753A7E1EFA9E139ULL),
+      OBFUSCATE_TEXT("유저인터페이스\\basic_interface\\txtbox_btn_a.bmp", 0x7FC1015DFFCF6D19ULL),
+      OBFUSCATE_TEXT("유저인터페이스\\basic_interface\\txtbox_btn_a.bmp", 0x474DC581D5E98357ULL),
+      OBFUSCATE_TEXT("유저인터페이스\\basic_interface\\txtbox_btn_a.bmp", 0x3F557BE333F95F6DULL));
   this->m_adapterCombo->Move(150, 9);
   this->m_adapterCombo->SetOnSelect([this](CUIComboItem* item, const RenderAdapter& adapter) { this->OnAdapterSelect(item, adapter); });
   this->m_adapterCombo->SetItemBinder([this](CUIComboItem* item, const RenderAdapter& adapter) {
@@ -2719,8 +2722,11 @@ void GameSettingsUI::CUIGroupGraphics::OnCreate(int width, int height) {
 
   this->m_modeCombo = new CUIComboBox<CUIComboItem, DisplayMode>();
   this->m_modeCombo->Create(162, 16, 5);
-  this->m_modeCombo->SetButton(std::string(OBFUSCATE_TEXT("유저인터페이스\\basic_interface\\txtbox_btn_a.bmp", 0x6DED3DD1CF75AD9BULL)), std::string(OBFUSCATE_TEXT("유저인터페이스\\basic_interface\\txtbox_btn_a.bmp", 0x49C3759B77DBD3C1ULL)),
-                               std::string(OBFUSCATE_TEXT("유저인터페이스\\basic_interface\\txtbox_btn_a.bmp", 0x1BF915E1F37DFDFDULL)), std::string(OBFUSCATE_TEXT("유저인터페이스\\basic_interface\\txtbox_btn_a.bmp", 0x01FF9313695DD9DFULL)));
+  this->m_modeCombo->SetButton(
+      OBFUSCATE_TEXT("유저인터페이스\\basic_interface\\txtbox_btn_a.bmp", 0x6DED3DD1CF75AD9BULL),
+      OBFUSCATE_TEXT("유저인터페이스\\basic_interface\\txtbox_btn_a.bmp", 0x49C3759B77DBD3C1ULL),
+      OBFUSCATE_TEXT("유저인터페이스\\basic_interface\\txtbox_btn_a.bmp", 0x1BF915E1F37DFDFDULL),
+      OBFUSCATE_TEXT("유저인터페이스\\basic_interface\\txtbox_btn_a.bmp", 0x01FF9313695DD9DFULL));
   this->m_modeCombo->Move(150, 41);
   this->m_modeCombo->SetOnSelect([this](CUIComboItem* item, const DisplayMode& mode) { this->OnModeSelect(item, mode); });
   this->m_modeCombo->SetItemBinder([this](CUIComboItem* item, const DisplayMode& mode) {
@@ -2840,7 +2846,7 @@ void GameSettingsUI::CUIGroupProcessPriority::OnCreate(int width, int height) {
   this->m_title = new CUIStaticText();
   this->m_title->SetSize(100, 13);
   this->m_title->Move(19, 12);
-  this->m_title->SetText(OBFUSCATE_SOURCE_TEXT("기본 우선순위", 0xED796785D1DF137FULL));
+  this->m_title->SetText(OBFUSCATE_ARRAY_TEXT("기본 우선순위", 0xED796785D1DF137FULL, char));
   this->m_title->SetFitText(0);
   this->m_title->SetAlign(0, 0);
   this->m_title->SetFont(std::string(OBFUSCATE_SOURCE_TEXT("Gulim", 0xD97D5DBDBB2F2709ULL)));
@@ -2859,7 +2865,7 @@ void GameSettingsUI::CUIGroupProcessPriority::OnCreate(int width, int height) {
     highButton->disabled = 0;
     highButton->Invalidate();
   }
-  this->m_highButton->SetImages(std::string(OBFUSCATE_TEXT("유저인터페이스\\radiobtn_off.bmp", 0xA5FD29D7AB6DC59FULL)), std::string(OBFUSCATE_TEXT("유저인터페이스\\radiobtn_on.bmp", 0xF14F79170939C7F1ULL)), std::string(OBFUSCATE_TEXT("유저인터페이스\\radiobtn_off.bmp", 0x050505679903579BULL)), std::string(OBFUSCATE_TEXT("유저인터페이스\\radiobtn_off.bmp", 0xDD3913D5D7F97BE1ULL)));
+  this->m_highButton->SetImages(std::string(OBFUSCATE_ARRAY_TEXT("유저인터페이스\\radiobtn_off.bmp", 0xA5FD29D7AB6DC59FULL, char)), std::string(OBFUSCATE_TEXT("유저인터페이스\\radiobtn_on.bmp", 0xF14F79170939C7F1ULL)), std::string(OBFUSCATE_TEXT("유저인터페이스\\radiobtn_off.bmp", 0x050505679903579BULL)), std::string(OBFUSCATE_TEXT("유저인터페이스\\radiobtn_off.bmp", 0xDD3913D5D7F97BE1ULL)));
   {
     auto* const highButton = this->m_highButton;
     highButton->checked = true;
@@ -2888,7 +2894,7 @@ void GameSettingsUI::CUIGroupProcessPriority::OnCreate(int width, int height) {
     normalButton->disabled = 0;
     normalButton->Invalidate();
   }
-  this->m_normalButton->SetImages(std::string(OBFUSCATE_TEXT("유저인터페이스\\radiobtn_off.bmp", 0xF3CB6F7711A71B6DULL)), std::string(OBFUSCATE_TEXT("유저인터페이스\\radiobtn_on.bmp", 0x839B27DF8F5967B3ULL)), std::string(OBFUSCATE_TEXT("유저인터페이스\\radiobtn_off.bmp", 0x9FED7DA189490D5DULL)), std::string(OBFUSCATE_TEXT("유저인터페이스\\radiobtn_off.bmp", 0x452FEF0D7FC95565ULL)));
+  this->m_normalButton->SetImages(std::string(OBFUSCATE_SOURCE_TEXT("유저인터페이스\\radiobtn_off.bmp", 0xF3CB6F7711A71B6DULL)), std::string(OBFUSCATE_TEXT("유저인터페이스\\radiobtn_on.bmp", 0x839B27DF8F5967B3ULL)), std::string(OBFUSCATE_TEXT("유저인터페이스\\radiobtn_off.bmp", 0x9FED7DA189490D5DULL)), std::string(OBFUSCATE_TEXT("유저인터페이스\\radiobtn_off.bmp", 0x452FEF0D7FC95565ULL)));
   {
     auto* const normalButton = this->m_normalButton;
     normalButton->checked = false;
@@ -3051,9 +3057,14 @@ void GameSettingsUI::CUIGroupSound::OnCreate(int width, int height) {
   this->m_bgmSlider->SetTotal(128);
   this->m_bgmSlider->SetVisible(128);
   this->m_bgmSlider->step = 1;
-  this->m_bgmSlider->SetButtonImages(std::string(OBFUSCATE_TEXT("유저인터페이스\\scroll1left.bmp", 0xBD2BA1C11B01E73BULL)), std::string(OBFUSCATE_TEXT("유저인터페이스\\scroll1right.bmp", 0x4B755DB19953E311ULL)));
-  this->m_bgmSlider->SetBackground(std::string(OBFUSCATE_TEXT("유저인터페이스\\scroll1mid.bmp", 0xFD69A9B3F311818DULL)));
-  this->m_bgmSlider->SetThumbImages(std::string(OBFUSCATE_TEXT("유저인터페이스\\scroll1bar_left.bmp", 0x7F2DFFC1ABE91F2BULL)), std::string(OBFUSCATE_TEXT("유저인터페이스\\scroll1bar_mid.bmp", 0xD98F5345098D630DULL)), std::string(OBFUSCATE_TEXT("유저인터페이스\\scroll1bar_right.bmp", 0x9B0F234DEFDF7593ULL)));
+  this->m_bgmSlider->SetButtonImages(
+      OBFUSCATE_TEXT("유저인터페이스\\scroll1left.bmp", 0xBD2BA1C11B01E73BULL),
+      OBFUSCATE_TEXT("유저인터페이스\\scroll1right.bmp", 0x4B755DB19953E311ULL));
+  this->m_bgmSlider->SetBackground(OBFUSCATE_TEXT("유저인터페이스\\scroll1mid.bmp", 0xFD69A9B3F311818DULL));
+  this->m_bgmSlider->SetThumbImages(
+      OBFUSCATE_TEXT("유저인터페이스\\scroll1bar_left.bmp", 0x7F2DFFC1ABE91F2BULL),
+      OBFUSCATE_TEXT("유저인터페이스\\scroll1bar_mid.bmp", 0xD98F5345098D630DULL),
+      OBFUSCATE_TEXT("유저인터페이스\\scroll1bar_right.bmp", 0x9B0F234DEFDF7593ULL));
   this->AddChild(this->m_bgmSlider);
   this->m_bgmMute = new CUICheckBox(CUICheckBox::NoInlineInit);
   this->m_bgmMute->SetSize(10, 10);
@@ -3104,8 +3115,10 @@ void GameSettingsUI::CUIGroupSound::OnCreate(int width, int height) {
   this->m_effectSlider->SetTotal(128);
   this->m_effectSlider->SetVisible(128);
   this->m_effectSlider->step = 1;
-  this->m_effectSlider->SetButtonImages(std::string(OBFUSCATE_TEXT("유저인터페이스\\scroll1left.bmp", 0xB7A96F8701BB4B6BULL)), std::string(OBFUSCATE_TEXT("유저인터페이스\\scroll1right.bmp", 0xA31F69E7EFED01C9ULL)));
-  this->m_effectSlider->SetBackground(std::string(OBFUSCATE_TEXT("유저인터페이스\\scroll1mid.bmp", 0xB127A19D775BF751ULL)));
+  this->m_effectSlider->SetButtonImages(
+      OBFUSCATE_TEXT("유저인터페이스\\scroll1left.bmp", 0xB7A96F8701BB4B6BULL),
+      OBFUSCATE_TEXT("유저인터페이스\\scroll1right.bmp", 0xA31F69E7EFED01C9ULL));
+  this->m_effectSlider->SetBackground(OBFUSCATE_TEXT("유저인터페이스\\scroll1mid.bmp", 0xB127A19D775BF751ULL));
   {
     CUIHScrollBar* slider = this->m_effectSlider;
     std::string right(OBFUSCATE_TEXT("유저인터페이스\\scroll1bar_right.bmp", 0xAD6153019F93A527ULL));

@@ -398,11 +398,11 @@ void CLightSphereEffect::UpdateSphere(CParticle* particle) {
 
     const int spin = (static_cast<int>(particle->animationParameters[0]) + 2) % 360;
     particle->animationParameters[0] = static_cast<float>(spin);
-    const float scale = particle->scale * g_sinTable[spin] * g_fireflyNormalDrift + particle->scale;
+    const float scale = particle->scale * g_sinTable[spin] * 0.05f + particle->scale;
 
     matrix rotation;
     rotation.Identity();
-    rotation.MakeXRotation(g_modeMgr.GetGameMode()->camera->camera.pitch / g_angleDivisor * g_piApprox);
+    rotation.MakeXRotation(g_modeMgr.GetGameMode()->camera->camera.pitch / g_angleDivisor * 3.141592f);
 
     matrix scaling;
     scaling.Identity();
@@ -412,8 +412,9 @@ void CLightSphereEffect::UpdateSphere(CParticle* particle) {
     billboard.Compose(scaling, rotation);
 
     matrix translation;
-    translation.Identity();
-    translation.MakeTranslate(0.0f, particle->animationParameter, 0.0f);
+    std::memcpy(translation.values, g_identityMatrix, sizeof(translation.values));
+    const vector3d offset{0.0f, particle->animationParameter, 0.0f};
+    translation.MakeTranslate(offset.x, offset.y, offset.z);
 
     matrix transform;
     transform.Compose(billboard, translation);

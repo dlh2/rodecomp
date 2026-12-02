@@ -653,9 +653,10 @@ void CNaviInfo::SearchMap(const std::vector<std::string>& keywords, std::vector<
 
   target.type = NAVIGATION_TARGET_MOB;
   for (std::vector<CNavi_Object*>::iterator it = this->mobs.begin(); it != this->mobs.end(); ++it) {
+    CNavi_Object* mob = *it;
     target.cell.first = -1000;
     target.cell.second = -1000;
-    target.name = (*it)->GetName();
+    target.name = mob->GetName();
     target.object = *it;
     out.push_back(target);
   }
@@ -874,11 +875,12 @@ int CNavigationManager::RouteFromPlayer() {
     }
 
     this->drawRoute = false;
-    if (this->nodes[0]->GetType() != NAVIGATION_OBJECT_SCROLL) {
+    if (this->nodes[0]->GetType() == NAVIGATION_OBJECT_SCROLL) {
+      this->selectedNode = 0;
+      this->SelectTarget(0);
+    } else {
       return result;
     }
-    this->selectedNode = 0;
-    this->SelectTarget(0);
   }
 
 selected:

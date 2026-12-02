@@ -346,7 +346,8 @@ void UINewSelectCharWnd::OnCreate(int width, int height) {
     this->AddChild(this->m_slotButtons[index]);
   }
 
-  for (int index = 0; index < this->m_totalSlots; ++index) {
+  int index = 0;
+  for (; index < this->m_totalSlots; ++index) {
     CharacterInfo* character = reinterpret_cast<CharacterInfo*>(g_modeMgr.currentMode->SendMsg(MM_QUERYCHARICTORINFO, index, 0, 0, 0));
     if (character == nullptr) {
       continue;
@@ -373,7 +374,10 @@ void UINewSelectCharWnd::OnCreate(int width, int height) {
 
     this->m_slotStatus[slot] = 0;
     const int page = slot / this->m_slotsPerPage;
-    const int column = page != 0 ? index % (page * this->m_slotsPerPage) : slot;
+    int column = slot;
+    if (page != 0) {
+      column = index % (page * this->m_slotsPerPage);
+    }
     this->m_charSlotInfos[slot].x = (column % 5) * 0x9D + 0x5A;
     this->m_charSlotInfos[slot].y = (column / 5) * 0xC3 + 0x9E;
     this->m_charSlotInfos[slot].job = character->job;
@@ -1132,10 +1136,12 @@ void UINewSelectCharWnd::UpdateSlotButtons() {
     static_cast<UISlotBmpButton*>(this->m_slotButtons2[index])->SetSlot(this->m_slotStatus[slot] ? -1 : slot, slot);
     if (slot >= g_session.m_producibleSlotCount) {
       this->m_slotButtons2[index]->SendMsg(nullptr, UM_SET_CHARACTER_SLOT_STYLE, 1, 0, 0, 0);
-    } else if (this->m_slotStatus[slot] != 1) {
-      this->m_slotButtons2[index]->SendMsg(nullptr, UM_SET_CHARACTER_SLOT_STYLE, 1, 0, 0, 0);
-    } else if (slot < g_session.m_validSlotCount) {
-      this->m_slotButtons2[index]->SendMsg(nullptr, UM_SET_CHARACTER_SLOT_STYLE, 0, 0, 0, 0);
+    } else if (this->m_slotStatus[slot] == 1) {
+      if (slot < g_session.m_validSlotCount) {
+        this->m_slotButtons2[index]->SendMsg(nullptr, UM_SET_CHARACTER_SLOT_STYLE, 0, 0, 0, 0);
+      } else {
+        this->m_slotButtons2[index]->SendMsg(nullptr, UM_SET_CHARACTER_SLOT_STYLE, 1, 0, 0, 0);
+      }
     } else {
       this->m_slotButtons2[index]->SendMsg(nullptr, UM_SET_CHARACTER_SLOT_STYLE, 1, 0, 0, 0);
     }
@@ -1181,7 +1187,31 @@ void UINewSelectCharWnd::UpdateCharacterInfo() {
   }
   this->m_windowFC->Invalidate();
 
-  this->UpdateSlotButtons();
+  struct UpdateSlotButtonsInlined {
+    // INLINED
+    __forceinline static void Run(UINewSelectCharWnd* self) {
+      for (int index = 0; index < self->m_slotsPerPage; ++index) {
+        const int slot = self->m_page * self->m_slotsPerPage + index;
+        if (slot >= self->m_totalSlots) {
+          continue;
+        }
+
+        static_cast<UISlotBmpButton*>(self->m_slotButtons2[index])->SetSlot(self->m_slotStatus[slot] ? -1 : slot, slot);
+        if (slot >= g_session.m_producibleSlotCount) {
+          self->m_slotButtons2[index]->SendMsg(nullptr, UM_SET_CHARACTER_SLOT_STYLE, 1, 0, 0, 0);
+        } else if (self->m_slotStatus[slot] != 1) {
+          self->m_slotButtons2[index]->SendMsg(nullptr, UM_SET_CHARACTER_SLOT_STYLE, 1, 0, 0, 0);
+        } else if (slot < g_session.m_validSlotCount) {
+          self->m_slotButtons2[index]->SendMsg(nullptr, UM_SET_CHARACTER_SLOT_STYLE, 0, 0, 0, 0);
+        } else {
+          self->m_slotButtons2[index]->SendMsg(nullptr, UM_SET_CHARACTER_SLOT_STYLE, 1, 0, 0, 0);
+        }
+      }
+
+      self->InvalidateChildren();
+    }
+  };
+  UpdateSlotButtonsInlined::Run(this);
   this->UpdateDeleteButtons();
 }
 

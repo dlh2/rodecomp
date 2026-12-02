@@ -91,9 +91,6 @@ static bool g_subChatMiniFirstCollapsed;
 // GLOBAL: gl_24889
 static bool g_subChatMiniSecondCollapsed;
 
-// STRING: st_00939
-static const char g_messageTitle[] = "메시지";
-
 // OFFSET: 0x009122B0
 // FUNCTION: fn_12528
 UIShortCutWnd::UIShortCutWnd()
@@ -349,8 +346,8 @@ __forceinline void UIShortCutWnd::RestoreLayout(NormalItemSlotWindow* value) {
 
   int height = this->m_saved->height;
   if (g_session.ItemSlotActive()) {
-    this->Resize(this->geometry.width, height);
     height -= 43;
+    this->Resize(this->geometry.width, this->m_saved->height);
     this->m_showItems->Move(247, this->m_saved->height - 10);
     this->m_hideItems->Move(247, this->m_saved->height - 10);
     this->m_showItems->Enable(0);
@@ -366,7 +363,7 @@ __forceinline void UIShortCutWnd::RestoreLayout(NormalItemSlotWindow* value) {
       button->Invalidate();
     }
   } else {
-    this->Resize(this->geometry.width, height);
+    this->Resize(this->geometry.width, this->m_saved->height);
     this->m_showItems->Move(247, height - 10);
     this->m_hideItems->Move(247, height - 10);
     this->m_showItems->Enable(1);
@@ -428,7 +425,7 @@ int UIShortCutWnd::SendMsg(UIWindow* sender, int message, std::intptr_t a, std::
     case TYPE_HEAL:
     case TYPE_SCHANGE:
     case TYPE_SPECIAL:
-      if (item.GetItemId() != ITEMID_TIME_GUARDIAN_BOX || g_windowMgr.Confirm(LookupMessage(MSI_CONFIRM_TO_OPEN_EVENT_ITEM), 2, false, false, 0, g_messageTitle, 280, 120, 0) != ID_NO) {
+      if (item.GetItemId() != ITEMID_TIME_GUARDIAN_BOX || g_windowMgr.Confirm(LookupMessage(MSI_CONFIRM_TO_OPEN_EVENT_ITEM), 2, false, false, 0, "메시지", 280, 120, 0) != ID_NO) {
         mode->SendMsg(MM_USEITEM, item.identity[1], 0, 0, 0);
       }
 
@@ -437,7 +434,7 @@ int UIShortCutWnd::SendMsg(UIWindow* sender, int message, std::intptr_t a, std::
     case TYPE_CASH_POINT_ITEM:
       if (g_session.m_manner >= 0) {
         const int result =
-          g_windowMgr.Confirm(FormatOwnedString(LookupMessage(MSI_CONFIRM_TO_OPEN_CASH_ITEM), item.DisplayName(0).c_str()).c_str(), 2, false, false, 0, g_messageTitle, 280, 120, 0);
+          g_windowMgr.Confirm(FormatOwnedString(LookupMessage(MSI_CONFIRM_TO_OPEN_CASH_ITEM), item.DisplayName(0).c_str()).c_str(), 2, false, false, 0, "메시지", 280, 120, 0);
         if (result == ID_YES) {
           mode->SendMsg(MM_USEITEM, item.identity[1], 0, 0, 0);
         }
@@ -483,7 +480,7 @@ int UIShortCutWnd::SendMsg(UIWindow* sender, int message, std::intptr_t a, std::
 
       CSkillInfo skill = g_session.m_skillBundle.Lookup(slot->itemId);
       if (skill.available == 0) {
-        const auto record = std::find_if(cooldowns.begin(), cooldowns.end(), [slot](const ShortcutCooldownRecord& value) {
+        const auto record = std::find_if(cooldowns.begin(), cooldowns.end(), [&](const ShortcutCooldownRecord& value) {
           return value.id == slot->itemId;
         });
         if (record != cooldowns.end()) {

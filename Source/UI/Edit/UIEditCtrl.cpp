@@ -117,6 +117,7 @@
 #include <mbstring.h>
 #include <map>
 #include <string>
+#include <string_view>
 #include <windows.h>
 #include <timeapi.h>
 #include "Contents/Items/ItemLink.h"
@@ -1081,7 +1082,8 @@ std::string UIEditCtrl3::PlaceLineLinks(const char* line, std::string& text, con
             buttons.push_back(button);
             button->line = *lineIndex;
             button->column = this->TextWidth(result.c_str(), 0, 0, 12, 0, 0) - this->textY;
-            result += std::string(button->label);
+            const std::string buttonLabel(button->label);
+            result.append(buttonLabel.data(), buttonLabel.size());
           }
         }
 
@@ -1103,11 +1105,7 @@ std::string UIEditCtrl3::PlaceLineLinks(const char* line, std::string& text, con
       UIItemTagButton* button = new (std::nothrow) UIItemTagButton();
       button->item = item;
       button->Configure(name.c_str(), 0x82F2E1, 0, 12, 0, 0);
-      const std::string tooltipText = item.DisplayName(0);
-      const char* tooltip = tooltipText.c_str();
-      if (tooltip) {
-        button->m_tooltip.assign(tooltip, std::strlen(tooltip));
-      }
+      button->SetTooltip(item.DisplayName(0).c_str());
       button->m_hoverColor = 0x82F2E1;
       button->SetId(ID_ITEM_TAG);
       button->ResizeToTextClipped(this->TextWidth(name.c_str(), 0, 0, 12, 0, 0) + 1, button->geometry.height);
@@ -1491,8 +1489,10 @@ void UIEditCtrl3::DecodeLinkFields(const std::string& link, std::vector<int>& fi
 // OFFSET: 0x00859220
 // FUNCTION: fn_10775
 bool UIEditCtrl3::LinkDisplayName(const std::string& encoded, std::string& output) {
-  const bool isTag = encoded.substr(0, 6) == "00000T";
-  if (isTag) {
+  const auto isTipTag = [](std::string_view prefix) {
+    return prefix.size() == 6 && std::memcmp(prefix.data(), "00000T", 6) == 0;
+  };
+  if (isTipTag(encoded.substr(0, 6))) {
     const int id = g_navigationLinkParser->ItemLinkMessageId(encoded);
     if (g_itemTagOwner->maxTipId >= id) {
       g_itemTagOwner->Title(id, &output, 17);

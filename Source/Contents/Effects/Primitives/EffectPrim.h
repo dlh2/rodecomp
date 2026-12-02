@@ -267,19 +267,11 @@ static_assert(offsetof(CEffectPrim, state) == 0x138);
 extern int g_overrideColor;
 extern float g_effectIconOuterRadius;
 extern float g_effectIconRadius;
-extern float g_effectHoverLowerY;
 extern float g_effectHoverUpperY;
 extern float g_effectHoverAlphaScale;
-extern float g_effectHoverBaseAlpha;
 extern float g_heightSpeedSign;
 extern float g_fireflyGroundOffset;
-extern float g_changeEpsilon;
-extern float g_fogAlphaSlope;
 extern float g_masterReachDistance;
-extern float g_fireflyArcLength;
-extern float g_fogDepthOffset;
-extern float g_earthDriveScaleLevel5;
 extern float g_unshadedColorScale;
-extern float g_pulsingColumnBaseHeightScale;
 
 #endif

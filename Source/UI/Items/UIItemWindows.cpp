@@ -136,9 +136,6 @@ constexpr int kMsPerMinute = 60 * kMsPerSecond;
 constexpr int kMsPerHour = 60 * kMsPerMinute;
 constexpr int kMsPerDay = 24 * kMsPerHour;
 
-// STRING: st_00939
-static const char g_messageTitle[] = "메시지";
-
 enum MerchantShopMode : int {
   MERCHANT_SHOP_VENDING = 0,
   MERCHANT_SHOP_BUYING = 1,
@@ -1032,7 +1029,7 @@ int UIItemPurchaseWnd::SendMsg(UIWindow* sender, int message, std::intptr_t a, s
         }
 
         if (amount == 0 && g_session.m_pendingAid < total) {
-          if (g_windowMgr.Confirm(LookupMessage(MSI_BUY_TO_FREE_POINT), 0, true, false, 0, g_messageTitle, 280, 120, 0)) {
+          if (g_windowMgr.Confirm(LookupMessage(MSI_BUY_TO_FREE_POINT), 0, true, false, 0, "메시지", 280, 120, 0)) {
             return 0;
           }
         }
@@ -1045,7 +1042,7 @@ int UIItemPurchaseWnd::SendMsg(UIWindow* sender, int message, std::intptr_t a, s
           confirm = FormatOwnedString(LookupMessage(MSI_BUY_RECONFIRM1_2019), price);
         }
 
-        if (g_windowMgr.Confirm(confirm.c_str(), 2, true, true, 0, g_messageTitle, 280, 120, 0) == ID_YES) {
+        if (g_windowMgr.Confirm(confirm.c_str(), 2, true, true, 0, "메시지", 280, 120, 0) == ID_YES) {
           g_windowMgr.SetFocus(this->quantityEdit);
           this->quantityEdit->SetText("0");
           mode->SendMsg(MM_REQ_BUY_CASH_POINT, amount, 0, 0, 0);
@@ -2348,7 +2345,7 @@ void UIItemWnd::OnLBtnDblClk(int x, int y) {
   case TYPE_SCHANGE:
   case TYPE_SPECIAL:
     if (item.GetItemId() == ITEMID_TIME_GUARDIAN_BOX &&
-        g_windowMgr.Confirm(LookupMessage(MSI_CONFIRM_TO_OPEN_EVENT_ITEM), 2, false, false, 0, g_messageTitle, 280, 120, 0) == ID_NO) {
+        g_windowMgr.Confirm(LookupMessage(MSI_CONFIRM_TO_OPEN_EVENT_ITEM), 2, false, false, 0, "메시지", 280, 120, 0) == ID_NO) {
       break;
     }
     mode->SendMsg(MM_USEITEM, static_cast<int>(item.itemIndex), 0, 0, 0);
@@ -2356,7 +2353,7 @@ void UIItemWnd::OnLBtnDblClk(int x, int y) {
   case TYPE_CASH_POINT_ITEM:
     if (g_session.m_manner >= 0) {
       if (g_windowMgr
-              .Confirm(FormatOwnedString(LookupMessage(MSI_CONFIRM_TO_OPEN_CASH_ITEM), item.DisplayName(0).c_str()).c_str(), 2, false, false, 0, g_messageTitle, 280, 120, 0) == ID_YES) {
+              .Confirm(FormatOwnedString(LookupMessage(MSI_CONFIRM_TO_OPEN_CASH_ITEM), item.DisplayName(0).c_str()).c_str(), 2, false, false, 0, "메시지", 280, 120, 0) == ID_YES) {
         mode->SendMsg(MM_USEITEM, static_cast<int>(item.itemIndex), 0, 0, 0);
       }
     }
@@ -2497,7 +2494,7 @@ void UIMerchantShopMakeWnd::OnProcess() {
     char text[24];
     std::sprintf(text, "%s ", edit->Text());
     if (!g_session.IsNumberWithCommas(text)) {
-      g_windowMgr.Confirm(LookupMessage(MSI_CAN_INPUT_NUMBER_ONLY), 0, true, false, 0, g_messageTitle, 280, 120, 0);
+      g_windowMgr.Confirm(LookupMessage(MSI_CAN_INPUT_NUMBER_ONLY), 0, true, false, 0, "메시지", 280, 120, 0);
       edit->SetText(this->previousPriceText.c_str());
       g_windowMgr.SetFocus(edit);
       return;
@@ -2507,7 +2504,7 @@ void UIMerchantShopMakeWnd::OnProcess() {
     if (price < 0) {
       price = 0;
     } else if (price > 1000000000) {
-      if (g_windowMgr.Confirm(LookupMessage(MSI_OVERPRICE_MAX), 2, true, false, 0, g_messageTitle, 280, 120, 0) == ID_YES) {
+      if (g_windowMgr.Confirm(LookupMessage(MSI_OVERPRICE_MAX), 2, true, false, 0, "메시지", 280, 120, 0) == ID_YES) {
         price = 1000000000;
         edit->SetText(_itoa(static_cast<int>(price), text, 10));
       } else {
@@ -3551,7 +3548,7 @@ int UIMerchantShopMakeWnd::CommitPrice(int next) {
   char text[24];
   std::sprintf(text, "%s ", edit->Text());
   if (!g_session.IsNumberWithCommas(text)) {
-    g_windowMgr.Confirm(LookupMessage(MSI_CAN_INPUT_NUMBER_ONLY), 0, true, false, 0, g_messageTitle, 280, 120, 0);
+    g_windowMgr.Confirm(LookupMessage(MSI_CAN_INPUT_NUMBER_ONLY), 0, true, false, 0, "메시지", 280, 120, 0);
     edit->SetText("0");
     g_windowMgr.SetFocus(edit);
     edit->SelectAll();
@@ -3562,7 +3559,7 @@ int UIMerchantShopMakeWnd::CommitPrice(int next) {
   if (0x7FFFFFFF >= price && price < 0) {
     price = 0;
   } else if (price > 0x7FFFFFFF || price > 1000000000) {
-    if (g_windowMgr.Confirm(LookupMessage(MSI_OVERPRICE_MAX), 2, true, false, 0, g_messageTitle, 280, 120, 0) == ID_YES) {
+    if (g_windowMgr.Confirm(LookupMessage(MSI_OVERPRICE_MAX), 2, true, false, 0, "메시지", 280, 120, 0) == ID_YES) {
       price = 1000000000;
       edit->SetText(_itoa(1000000000, text, 10));
       this->Invalidate();
@@ -3592,7 +3589,7 @@ int UIMerchantShopMakeWnd::CommitPrice(int next) {
     }
 
     message += std::string(LookupMessage(MSI_WARNING_PRICE6));
-    if (g_windowMgr.Confirm(message.c_str(), 2, true, false, 0, g_messageTitle, 280, 120, 0) != ID_YES) {
+    if (g_windowMgr.Confirm(message.c_str(), 2, true, false, 0, "메시지", 280, 120, 0) != ID_YES) {
       edit->SetText("0");
       g_windowMgr.SetFocus(edit);
       edit->SelectAll();
@@ -5155,7 +5152,10 @@ void UIMerchantShopMakeWnd::UpdateLayout() {
     this->scrollBar->Resize(1, this->geometry.height - 58);
   }
 
-  this->visibleRows = std::max((this->geometry.height - top) / 42, this->minimumRows);
+  this->visibleRows = (this->geometry.height - top) / 42;
+  if (this->visibleRows < this->minimumRows) {
+    this->visibleRows = this->minimumRows;
+  }
   this->scrollBar->Invalidate();
 }
 
@@ -5553,7 +5553,7 @@ int UIItemSellWnd2::SendMsg(UIWindow* sender, int message, std::intptr_t a, std:
     CMode* mode = g_modeMgr.currentMode;
     if (a == ID_OK) {
       if (count > 0) {
-        const int result = g_windowMgr.Confirm(LookupMessage(MSI_MIX_ACCEPT), 2, true, false, 0, g_messageTitle, 280, 120, 0);
+        const int result = g_windowMgr.Confirm(LookupMessage(MSI_MIX_ACCEPT), 2, true, false, 0, "메시지", 280, 120, 0);
         if (result == ID_YES) {
           mode->SendMsg(MM_ITEMLISTWIN_RES, this->shopId, 0, 0, 0);
         } else {
@@ -5815,7 +5815,7 @@ int UIMerchantItemPurchaseWnd::SendMsg(UIWindow* sender, int message, std::intpt
       break;
     }
     }
-    return 0;
+    break;
   }
   case UM_RESIZE:
     if (a == 3) {
@@ -5842,7 +5842,7 @@ int UIMerchantItemPurchaseWnd::SendMsg(UIWindow* sender, int message, std::intpt
       }
       g_windowMgr.StoreSnapRectangle(this);
     }
-    return 0;
+    break;
   case UM_REFRESHITEM: {
     int sum = 0;
     this->items.erase(this->items.begin(), this->items.end());
@@ -7958,9 +7958,12 @@ int UIItemStoreWnd::SendMsg(UIWindow* sender, int message, std::intptr_t a, std:
   }
   case UM_COMBOBOX_SELECTED:
     if (sender == this->sortCombo) {
-      g_session.m_itemDefaultSort = a == 0;
-      g_session.m_itemAscendingOrder = a == 1;
-      g_session.m_itemDescendingOrder = a == 2;
+      bool* sortModes = &g_session.m_itemDefaultSort;
+      int index = 0;
+      do {
+        sortModes[index] = index == a;
+        ++index;
+      } while (index < 3);
       if (a == 0) {
         this->SendMsg(nullptr, UM_REFRESHITEM, 0, 0, 0, 0);
         return 0;
@@ -9944,26 +9947,27 @@ int UIItemSellWnd::SendMsg(UIWindow* sender, int message, std::intptr_t a, std::
     ItemListChunkHeader header;
     header = *reinterpret_cast<const ItemListChunkHeader*>(bytes);
     unsigned offset = 6;
-    if (REPLAY_CHUNK_ITEM_SELL_BEGIN == header.type) {
-      bool scanning = true;
-      while (scanning && static_cast<unsigned>(b) > offset) {
-        header = *reinterpret_cast<const ItemListChunkHeader*>(bytes + offset);
-        offset += 6;
-        if (header.type == REPLAY_CHUNK_ITEM_SELL_END) {
-          UIWindow* window = g_windowMgr.EnsureWindow(WID_ITEMSHOPWND);
-          if (window) {
-            window->SendMsg(nullptr, UM_SETTITLE, 1, 0, 0, 0);
-            window->SendMsg(nullptr, UM_REFRESHITEM, 0, 0, 0, 0);
-          }
-
-          this->SendMsg(nullptr, UM_REFRESHITEM, 0, 0, 0, 0);
-          scanning = false;
-        } else {
-          offset += header.size;
+    if (REPLAY_CHUNK_ITEM_SELL_BEGIN != header.type) {
+      break;
+    }
+    bool scanning = true;
+    while (scanning && static_cast<unsigned>(b) > offset) {
+      header = *reinterpret_cast<const ItemListChunkHeader*>(bytes + offset);
+      offset += 6;
+      if (header.type == REPLAY_CHUNK_ITEM_SELL_END) {
+        UIWindow* window = g_windowMgr.EnsureWindow(WID_ITEMSHOPWND);
+        if (window) {
+          window->SendMsg(nullptr, UM_SETTITLE, 1, 0, 0, 0);
+          window->SendMsg(nullptr, UM_REFRESHITEM, 0, 0, 0, 0);
         }
+
+        this->SendMsg(nullptr, UM_REFRESHITEM, 0, 0, 0, 0);
+        scanning = false;
+      } else {
+        offset += header.size;
       }
     }
-    return 0;
+    break;
   }
   default:
     return UIItemBaseWnd::SendMsg(sender, message, a, b, c, d);
@@ -10433,7 +10437,6 @@ void UIMerchantShopMakeWnd::UpdateScrollBar() {
 // OFFSET: 0x00992130
 // FUNCTION: fn_13433
 int UIMerchantShopMakeWnd::SendMsg(UIWindow* sender, int message, std::intptr_t a, std::intptr_t b, std::intptr_t c, std::intptr_t d) {
-  int error;
   switch (message) {
   case UM_SETINFO:
     this->saved = reinterpret_cast<MerchantShopMakeWndInfo*>(a);
@@ -10451,7 +10454,7 @@ int UIMerchantShopMakeWnd::SendMsg(UIWindow* sender, int message, std::intptr_t 
     case DRAG_BUYINGSTORE_SHOP_LIST: {
       if (this->slotCount > g_session.GetNumMerchantPurchaseSavedItems()) {
         if (!g_session.AddMerchantPurchaseSavedItem(item, 1, 1)) {
-          g_windowMgr.Confirm(LookupMessage(MSI_BUYINGSTORE_MAKEWND_DUPLICATEITEM), 0, true, false, 0, g_messageTitle, 280, 120, 0);
+          g_windowMgr.Confirm(LookupMessage(MSI_BUYINGSTORE_MAKEWND_DUPLICATEITEM), 0, true, false, 0, "메시지", 280, 120, 0);
         } else {
           g_session.RemoveMerchantMyShopItem(item, 1, 1);
         }
@@ -10556,11 +10559,12 @@ int UIMerchantShopMakeWnd::SendMsg(UIWindow* sender, int message, std::intptr_t 
     }
     if (a > 0 && this->mode == MERCHANT_SHOP_VENDING) {
       int index = static_cast<int>(a) - 1;
+      PriceColors colors;
       if (this->editIndex >= index) {
         --this->editIndex;
       }
       if (index == static_cast<int>(this->items.size())) {
-        const PriceColors colors = PriceColor(0);
+        colors = PriceColor(0);
         this->priceEdits[index]->TextColor(GetRValue(colors.primary), GetGValue(colors.primary), GetBValue(colors.primary), colors.secondary);
         this->priceEdits[index]->SetText("0");
         g_windowMgr.SetFocus(index == 0 ? this->titleEdit : this->priceEdits[index - 1]);
@@ -10576,13 +10580,13 @@ int UIMerchantShopMakeWnd::SendMsg(UIWindow* sender, int message, std::intptr_t 
         UIEditCtrl* edit = this->priceEdits[index];
         std::sprintf(text, "%s ", edit->Text());
         g_session.IsNumberWithCommas(text);
-        const PriceColors colors = PriceColor(_atoi64(text));
+        colors = PriceColor(_atoi64(text));
         edit->TextColor(GetRValue(colors.primary), GetGValue(colors.primary), GetBValue(colors.primary), colors.secondary);
         UIEditCtrl* next = this->priceEdits[index + 1];
         std::sprintf(text, "%s ", next->Text());
         g_session.IsNumberWithCommas(text);
-        const PriceColors nextColors = PriceColor(_atoi64(text));
-        next->TextColor(GetRValue(nextColors.primary), GetGValue(nextColors.primary), GetBValue(nextColors.primary), nextColors.secondary);
+        colors = PriceColor(_atoi64(text));
+        next->TextColor(GetRValue(colors.primary), GetGValue(colors.primary), GetBValue(colors.primary), colors.secondary);
       }
       this->InvalidateChildren();
     }
@@ -10603,24 +10607,27 @@ int UIMerchantShopMakeWnd::SendMsg(UIWindow* sender, int message, std::intptr_t 
     }
     if (previous != this->scroll) {
       if (this->scrollBar) {
+        int maximum = static_cast<int>(this->items.size()) - this->maxVisibleRows;
+        const int visible = this->maxVisibleRows;
         const int count = static_cast<int>(this->items.size());
-        const int maximum = std::max(count - this->maxVisibleRows, 0);
+        if (maximum < 0) {
+          maximum = 0;
+        }
         this->scrollable = maximum != 0;
-        UIScrollBar* bar = this->scrollBar;
         if (maximum != 0) {
-          bar->SetRange(maximum, this->maxVisibleRows, count);
+          this->scrollBar->SetRange(maximum, visible, count);
           if (this->scroll < 0) {
             this->scroll = 0;
           }
           if (this->scroll > count - this->maxVisibleRows) {
             this->scroll = count - this->maxVisibleRows;
           }
-          bar->SetPosition(this->scroll);
+          this->scrollBar->SetPosition(this->scroll);
         } else {
           this->scroll = 0;
-          bar->SetRange(0, this->maxVisibleRows, count);
+          this->scrollBar->SetRange(0, visible, count);
         }
-        bar->Invalidate();
+        this->scrollBar->Invalidate();
       }
       this->Invalidate();
     }
@@ -10630,8 +10637,8 @@ int UIMerchantShopMakeWnd::SendMsg(UIWindow* sender, int message, std::intptr_t 
     const unsigned char* data = reinterpret_cast<const unsigned char*>(a);
     ItemListChunkHeader header;
     std::memcpy(&header, data, sizeof(header));
+    unsigned offset = 6;
     if (header.type == REPLAY_CHUNK_SHOP_MAKE_BEGIN || header.type == REPLAY_CHUNK_BUYING_SHOP_MAKE_BEGIN) {
-      unsigned offset = 6;
       while (offset < static_cast<unsigned>(b)) {
         std::memcpy(&header, data + offset, sizeof(header));
         offset += 6;
@@ -10693,7 +10700,7 @@ int UIMerchantShopMakeWnd::SendMsg(UIWindow* sender, int message, std::intptr_t 
         break;
       }
       if (g_windowMgr.chatRoomWnd || g_windowMgr.chatRoomMakeWnd) {
-        g_windowMgr.Confirm(LookupMessage(MSI_CANT_OPEN_STORE_WHILE_CHAT), 0, true, false, 0, g_messageTitle, 280, 120, 0);
+        g_windowMgr.Confirm(LookupMessage(MSI_CANT_OPEN_STORE_WHILE_CHAT), 0, true, false, 0, "메시지", 280, 120, 0);
         if (this->itemsSet == 1) {
           if (this->mode == MERCHANT_SHOP_BUYING) {
             g_modeMgr.GetGameMode()->SendMsg(MM_CANCEL_BUYING_STORE_MAKE, 0, 0, 0, 0);
@@ -10711,16 +10718,16 @@ int UIMerchantShopMakeWnd::SendMsg(UIWindow* sender, int message, std::intptr_t 
       BOOL freeItem = FALSE;
       BOOL highPrice = FALSE;
       if (this->mode != MERCHANT_SHOP_VENDING && this->items.empty()) {
-        error = MSI_BUYINGSTORE_MAKEWND_ADDITEM;
-        goto showError;
+        g_windowMgr.Confirm(LookupMessage(MSI_BUYINGSTORE_MAKEWND_ADDITEM), 0, true, false, 0, "메시지", 280, 120, 0);
+        return 0;
       }
       auto current = this->items.begin();
       for (int i = 0; i < this->slotCount; ++i) {
         char text[24];
         std::sprintf(text, "%s ", this->priceEdits[i]->Text());
         if (!g_session.IsNumberWithCommas(text)) {
-          error = MSI_CAN_INPUT_NUMBER_ONLY;
-          goto showError;
+          g_windowMgr.Confirm(LookupMessage(MSI_CAN_INPUT_NUMBER_ONLY), 0, true, false, 0, "메시지", 280, 120, 0);
+          return 0;
         }
         const std::int64_t price = std::max(std::min(_atoi64(text), static_cast<std::int64_t>(0x7FFFFFFF)), static_cast<std::int64_t>(0));
         if (this->mode != MERCHANT_SHOP_VENDING) {
@@ -10728,22 +10735,22 @@ int UIMerchantShopMakeWnd::SendMsg(UIWindow* sender, int message, std::intptr_t 
             break;
           }
           if (price == 0) {
-            const std::string name = current->DisplayName(0);
+            const std::string& name = current->DisplayName(0);
             const std::string message = FormatOwnedString(LookupMessage(MSI_BUYINGSTORE_MAKEWND_INPUTPRICE), name.c_str());
-            g_windowMgr.Confirm(message.c_str(), 0, true, false, 0, g_messageTitle, 280, 120, 0);
+            g_windowMgr.Confirm(message.c_str(), 0, true, false, 0, "메시지", 280, 120, 0);
             return 0;
           }
           if (price > 99990000) {
-            const std::string name = current->DisplayName(0);
+            const std::string& name = current->DisplayName(0);
             const std::string message = FormatOwnedString(LookupMessage(MSI_BUYINGSTORE_MAKEWND_REINPUTPRICE), name.c_str());
-            g_windowMgr.Confirm(message.c_str(), 0, true, false, 0, g_messageTitle, 280, 120, 0);
+            g_windowMgr.Confirm(message.c_str(), 0, true, false, 0, "메시지", 280, 120, 0);
             return 0;
           }
           ++current;
         } else {
           if (this->items.empty()) {
-            error = MSI_BUYINGSTORE_MAKEWND_ADD_GOODS;
-            goto showError;
+            g_windowMgr.Confirm(LookupMessage(MSI_BUYINGSTORE_MAKEWND_ADD_GOODS), 0, true, false, 0, "메시지", 280, 120, 0);
+            return 0;
           }
           ITEM_INFO item = g_session.GetMerchantPurchaseSavedItemInfoBySequence(i);
           if (static_cast<unsigned>(i) < this->items.size()) {
@@ -10751,8 +10758,8 @@ int UIMerchantShopMakeWnd::SendMsg(UIWindow* sender, int message, std::intptr_t 
               return 0;
             }
             if (item.identified == 0) {
-              error = MSI_CANT_SELL_UNIDENTIFIED_ITEM;
-              goto showError;
+              g_windowMgr.Confirm(LookupMessage(MSI_CANT_SELL_UNIDENTIFIED_ITEM), 0, true, false, 0, "메시지", 280, 120, 0);
+              return 0;
             }
             if (price == 0) {
               freeItem = TRUE;
@@ -10764,11 +10771,11 @@ int UIMerchantShopMakeWnd::SendMsg(UIWindow* sender, int message, std::intptr_t 
         }
       }
       if (this->mode == MERCHANT_SHOP_VENDING) {
-        if (freeItem && g_windowMgr.Confirm(LookupMessage(MSI_YOU_HAVE_FREE_ITEM_ON_SHOP), 2, true, false, 0, g_messageTitle, 280, 120, 0) != ID_YES) {
+        if (freeItem && g_windowMgr.Confirm(LookupMessage(MSI_YOU_HAVE_FREE_ITEM_ON_SHOP), 2, true, false, 0, "메시지", 280, 120, 0) != ID_YES) {
           break;
         }
         if (!g_session.m_skipPriceWarning && highPrice &&
-            g_windowMgr.Confirm(LookupMessage(MSI_OVERPRICE_MAX), 2, true, false, 0, g_messageTitle, 280, 120, 0) != ID_YES) {
+            g_windowMgr.Confirm(LookupMessage(MSI_OVERPRICE_MAX), 2, true, false, 0, "메시지", 280, 120, 0) != ID_YES) {
           break;
         }
       }
@@ -10778,23 +10785,23 @@ int UIMerchantShopMakeWnd::SendMsg(UIWindow* sender, int message, std::intptr_t 
           char text[24];
           std::sprintf(text, "%s ", this->quantityEdits[i]->Text());
           if (!g_session.IsNumberWithCommas(text)) {
-            error = MSI_CAN_INPUT_NUMBER_ONLY;
-            goto showError;
+            g_windowMgr.Confirm(LookupMessage(MSI_CAN_INPUT_NUMBER_ONLY), 0, true, false, 0, "메시지", 280, 120, 0);
+            return 0;
           }
           if (static_cast<unsigned>(i) >= this->items.size()) {
             break;
           }
           const int quantity = std::max(std::atoi(text), 0);
           if (quantity == 0) {
-            const std::string name = current->DisplayName(0);
+            const std::string& name = current->DisplayName(0);
             const std::string message = FormatOwnedString(LookupMessage(MSI_BUYINGSTORE_MAKEWND_INPUTNUM), name.c_str());
-            g_windowMgr.Confirm(message.c_str(), 0, true, false, 0, g_messageTitle, 280, 120, 0);
+            g_windowMgr.Confirm(message.c_str(), 0, true, false, 0, "메시지", 280, 120, 0);
             return 0;
           }
           if (std::atoi(text) + current->quantity > 9999) {
-            const std::string name = current->DisplayName(0);
+            const std::string& name = current->DisplayName(0);
             const std::string message = FormatOwnedString(LookupMessage(MSI_BUYINGSTORE_MAKEWND_REINPUTNUM), name.c_str());
-            g_windowMgr.Confirm(message.c_str(), 0, true, false, 0, g_messageTitle, 280, 120, 0);
+            g_windowMgr.Confirm(message.c_str(), 0, true, false, 0, "메시지", 280, 120, 0);
             return 0;
           }
           ++current;
@@ -10810,12 +10817,12 @@ int UIMerchantShopMakeWnd::SendMsg(UIWindow* sender, int message, std::intptr_t 
         }
       }
       if (this->titleEdit->Length() == 0) {
-        error = MSI_ENTER_SHOP_TITLE;
-        goto showError;
+        g_windowMgr.Confirm(LookupMessage(MSI_ENTER_SHOP_TITLE), 0, true, false, 0, "메시지", 280, 120, 0);
+        return 0;
       }
       if (!g_forbiddenWords.Allows(this->titleEdit->Text())) {
-        error = 14;
-        goto showError;
+        g_windowMgr.Confirm(LookupMessage(14), 0, true, false, 0, "메시지", 280, 120, 0);
+        return 0;
       }
       for (int i = 0; i < this->slotCount; ++i) {
         char text[24];
@@ -10826,8 +10833,8 @@ int UIMerchantShopMakeWnd::SendMsg(UIWindow* sender, int message, std::intptr_t 
           price = std::atoi(text);
         }
         if (g_serviceType == ServiceJapan && this->priceEdits[i]->Length() == 0 && this->priceEdits[i]->Text() != nullptr) {
-          error = MSI_CAN_INPUT_NUMBER_ONLY;
-          goto showError;
+          g_windowMgr.Confirm(LookupMessage(MSI_CAN_INPUT_NUMBER_ONLY), 0, true, false, 0, "메시지", 280, 120, 0);
+          return 0;
         }
         g_session.SetMerchantPurchaseSavedPrice(i, price);
       }
@@ -10841,8 +10848,8 @@ int UIMerchantShopMakeWnd::SendMsg(UIWindow* sender, int message, std::intptr_t 
             quantity = std::atoi(text);
           }
           if (g_serviceType == ServiceJapan && this->quantityEdits[i]->Length() == 0 && this->quantityEdits[i]->Text() != nullptr) {
-            error = MSI_CAN_INPUT_NUMBER_ONLY;
-            goto showError;
+            g_windowMgr.Confirm(LookupMessage(MSI_CAN_INPUT_NUMBER_ONLY), 0, true, false, 0, "메시지", 280, 120, 0);
+            return 0;
           }
           g_session.SetItem1768Quantity(i, quantity);
         }
@@ -10861,8 +10868,8 @@ int UIMerchantShopMakeWnd::SendMsg(UIWindow* sender, int message, std::intptr_t 
           total += price * quantity;
         }
         if (total > 0x7FFFFFFF) {
-          error = MSI_MERCHANTSHOP_TOTA_LOVER_ZENY_ERR;
-          goto showError;
+          g_windowMgr.Confirm(LookupMessage(MSI_MERCHANTSHOP_TOTA_LOVER_ZENY_ERR), 0, true, false, 0, "메시지", 280, 120, 0);
+          return 0;
         }
         if (this->itemsSet == 1) {
           this->SetSuspended(1);
@@ -10890,8 +10897,5 @@ int UIMerchantShopMakeWnd::SendMsg(UIWindow* sender, int message, std::intptr_t 
     }
     break;
   }
-  return 0;
-showError:
-  g_windowMgr.Confirm(LookupMessage(error), 0, true, false, 0, g_messageTitle, 280, 120, 0);
   return 0;
 }

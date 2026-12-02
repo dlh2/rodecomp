@@ -158,6 +158,10 @@ CPc::~CPc() {
   }
 }
 
+// OFFSET: 0x00DA7CA0
+// FUNCTION: fn_47695
+SpriteLayerRenderer::~SpriteLayerRenderer() = default;
+
 // OFFSET: 0x00DAFE50
 // FUNCTION: fn_22606
 void CGrannyPc::SetAction(unsigned animation, int, int repeat) {
@@ -477,14 +481,15 @@ void CGrannyPc::SetState(int state, int resetPosition) {
       this->GetEffectiveJob(-1), this->sex,
       this->weaponPair
     );
-    CGameActor::SetState(weaponAllowed ? ST_ATTACK2 : ST_ATTACK, resetPosition);
+    const int attackState = weaponAllowed ? ST_ATTACK2 : ST_ATTACK;
+    CGameActor::SetState(attackState, resetPosition);
     this->attackMotion = g_session.AttackMotionLength(this->GetEffectiveJob(-1), this->sex, this->weapon, weaponAllowed);
     bool usesArrow = false;
     g_session.m_hotkeyScript->Call("IsItemUsingArrow", "d>b", this->weapon, &usesArrow);
     if (usesArrow == true) {
       CGameMode* mode = g_modeMgr.GetGameMode();
       mode->SpawnArrowEffect(&this->render.position, this->hitTargetAid, this->attackMotion * this->render.speed, 0);
-      this->attackMotion = g_fadingColumnDistanceScale / this->render.speed + this->attackMotion;
+      this->attackMotion = 8.0f / this->render.speed + this->attackMotion;
     }
     break;
   }
@@ -497,12 +502,13 @@ void CGrannyPc::SetState(int state, int resetPosition) {
       this->GetEffectiveJob(-1), this->sex,
       this->weaponPair
     );
-    CGameActor::SetState(weaponAllowed ? ST_ATTACK2 : ST_ATTACK, resetPosition);
+    const int attackState = weaponAllowed ? ST_ATTACK2 : ST_ATTACK;
+    CGameActor::SetState(attackState, resetPosition);
     this->attackMotion = g_session.AttackMotionLength(this->GetEffectiveJob(-1), this->sex, this->weapon, weaponAllowed);
     if (this->weaponPair == W_WHIP || this->weaponPair == W_MUSICAL) {
       CGameMode* mode = g_modeMgr.GetGameMode();
       mode->SpawnArrowEffect(&this->render.position, this->hitTargetAid, this->attackMotion * this->render.speed, 0);
-      this->attackMotion = g_fadingColumnDistanceScale / this->render.speed + this->attackMotion;
+      this->attackMotion = 8.0f / this->render.speed + this->attackMotion;
     }
     break;
   }
@@ -1092,6 +1098,7 @@ void CPc::ApplyLayerEffects(
     }
   }
 
+  float factor;
   short hover = 0;
   if (IsStarUnion(this->GetStateFlags()) == true) {
     hover = static_cast<short>(this->HoverHeight());
@@ -1122,8 +1129,8 @@ void CPc::ApplyLayerEffects(
     }
     jitter.left = left;
     jitter.right = right;
-    const float jitterBottomRhw = bottomRhw - g_layerDepthEpsilon;
-    const float jitterTopRhw = topRhw - g_layerDepthEpsilon;
+    const float jitterBottomRhw = bottomRhw - 0.00005f;
+    const float jitterTopRhw = topRhw - 0.00005f;
     jitter.bottomRhw = jitterBottomRhw;
     jitter.topRhw = jitterTopRhw;
     jitter.color = 0x64FFFFFF;
@@ -1157,13 +1164,12 @@ void CPc::ApplyLayerEffects(
 
   if ((this->render.flags & 0x80800) != 0 && (this->render.flags & 0x20000) == 0) {
     const float scale = this->render.scale;
-    for (int depth = 3, step = 1; depth <= 6; depth += 3, ++step) {
+    for (int step = 1, depth = 3; depth <= 6; depth += 3, ++step) {
       const unsigned char alpha = this->render.outlineAlpha;
-      const float distanceScale = g_renderer->ScaleDistance(distance);
-      const float factor = g_session.GetSkillFactor(this->GetEffectiveJob(-1)) * distanceScale * (static_cast<float>(step) * 0.01f + 1.0f);
+      factor = g_renderer->ScaleDistance(distance);
+      factor = g_session.GetSkillFactor(this->GetEffectiveJob(-1)) * factor * (static_cast<float>(step) * 0.01f + 1.0f);
       const float shift =
         g_renderer->UiScaleX() * (static_cast<float>(static_cast<int>(this->render.spriteOffsetX)) * this->render.scale) * factor;
-      const int boxTop = box->top;
       const float top = static_cast<float>(static_cast<double>(cell->y + offsetY) * factor * cell->scaleY * scale + screenY);
       const float bottom = static_cast<float>(
         static_cast<double>((static_cast<short>(image->doubleHeight) + 1) * image->height + cell->y + offsetY) * factor * cell->scaleY *
@@ -1173,14 +1179,15 @@ void CPc::ApplyLayerEffects(
 
       double left;
       double right;
+      const int boxTop = box->top;
       if ((cell->mirrored & 1) != 0) {
         right = static_cast<double>(offsetX + cell->x) * factor * cell->scaleX;
         left = static_cast<double>((static_cast<short>(image->doubleWidth) + 1) * image->width + cell->x + offsetX) * factor * cell->scaleX;
-        if (boxTop >= g_renderer->viewport.height || boxTop <= 0 || g_renderer->viewport.width <= box->right || box->left <= 0) {
+        if (boxTop >= g_renderer->viewport.height || boxTop <= 0 || box->right >= g_renderer->viewport.width || box->left <= 0) {
           continue;
         }
       } else {
-        if (boxTop >= g_renderer->viewport.height || box->bottom <= 0 || g_renderer->viewport.width <= box->left || box->right <= 0) {
+        if (boxTop >= g_renderer->viewport.height || box->bottom <= 0 || box->left >= g_renderer->viewport.width || box->right <= 0) {
           continue;
         }
         left = static_cast<double>(cell->x + offsetX) * factor * cell->scaleX;
@@ -2140,7 +2147,8 @@ void CPc::RenderOverlaySprite(const float* matrix, int) {
 
   CActRes* action = static_cast<CActRes*>(this->GetEquipAction(layer));
   CSprRes* sprite = static_cast<CSprRes*>(this->equipSprites[layer]);
-  if (this->render.curMotion >= static_cast<int>(action->FrameCount(this->render.previousAnimation))) {
+  const int frameCount = static_cast<int>(action->FrameCount(this->render.previousAnimation));
+  if (this->render.curMotion >= frameCount) {
     return;
   }
 
@@ -2966,7 +2974,7 @@ void CPlayer::UpdatePendingAction() {
 
     const float targetDistance = target->CalcDist(this->render.position.x, this->render.position.y, this->render.position.z);
     const float distance = this->AdjustFollowDistance(target, targetDistance);
-    const bool inRange = static_cast<float>(g_session.storeItemLimit * 5) + g_followDistancePadding >= distance;
+    const bool inRange = static_cast<float>(g_session.storeItemLimit * 5) + 5.5f >= distance;
     if ((this->destCellX != column || this->destCellZ != row) && !inRange) {
       const std::uint32_t delay = this->proceedType != PT_ATTACK_2 ? 450 : 1200;
       const bool elapsed = timeGetTime() > this->tickOfMoveForAttack + delay;
@@ -2996,17 +3004,15 @@ void CPlayer::UpdatePendingAction() {
     if (this->attackMode == ATTM_ONCE) {
       this->SendMsg(nullptr, AM_CANCELATTACK, 0, 0, 0, 0, 0, 0);
     }
-    if (this->isAttackRequest != 0 || this->attackReqTime + 1200 >= timeGetTime()) {
-      return;
-    }
-    const std::uint32_t now = timeGetTime();
-    ++this->totalAttackReqCnt;
-    this->attackReqTime = now;
-    this->isAttackRequest = 1;
-    if (this->attackMode != ATTM_ONCE) {
-      this->SendMsg(nullptr, AM_REQ_ATTACK_REPEAT, 0, 0, 0, 0, 0, 0);
-    } else {
-      this->SendMsg(nullptr, AM_REQ_ATTACK, 0, 0, 0, 0, 0, 0);
+    if (this->isAttackRequest == 0 && this->attackReqTime + 1200 < timeGetTime()) {
+      this->attackReqTime = timeGetTime();
+      ++this->totalAttackReqCnt;
+      this->isAttackRequest = 1;
+      if (this->attackMode == ATTM_ONCE) {
+        this->SendMsg(nullptr, AM_REQ_ATTACK, 0, 0, 0, 0, 0, 0);
+      } else {
+        this->SendMsg(nullptr, AM_REQ_ATTACK_REPEAT, 0, 0, 0, 0, 0, 0);
+      }
     }
     return;
   }
@@ -3023,10 +3029,10 @@ void CPlayer::UpdatePendingAction() {
       int column;
       int row;
       mode->WorldCell(this->render.position.x, this->render.position.z, column, row);
-      const float x = target->render.position.x;
-      const float z = target->render.position.z;
       int cellX = target->movementState[5];
       int cellY = target->destCellY;
+      const float x = target->render.position.x;
+      const float z = target->render.position.z;
       const int range = mode->GetSkillAttackRange(this->skillId, this->skillUseLevel);
       mode->FindWalkableCellToward(this->render.position.x, this->render.position.z, x, z, cellX, cellY, range);
       const int state = static_cast<int>(this->render.state);
@@ -3036,7 +3042,7 @@ void CPlayer::UpdatePendingAction() {
 
       const float targetDistance = target->CalcDist(this->render.position.x, this->render.position.y, this->render.position.z);
       const float distance = this->AdjustFollowDistance(target, targetDistance);
-      const bool inRange = distance <= static_cast<float>(range * 5) + g_followDistancePadding;
+      const bool inRange = distance <= static_cast<float>(range * 5) + 5.5f;
       const bool atDestination = this->destCellX == column && this->destCellZ == row;
       if (inRange || atDestination) {
         this->SendMsg(nullptr, AM_REQ_SKILL, 0, 0, 0, 0, 0, 0);
@@ -3073,7 +3079,7 @@ void CPlayer::UpdatePendingAction() {
     }
 
     const float distance = this->CalcDist(x, this->render.position.y, z);
-    const bool inRange = distance <= static_cast<float>(range * 5) + g_followDistancePadding;
+    const bool inRange = distance <= static_cast<float>(range * 5) + 5.5f;
     const bool atDestination = this->destCellX == column && this->destCellZ == row;
     if (inRange || atDestination) {
       this->SendMsg(nullptr, AM_REQ_GROUND_SKILL, 0, 0, 0, 0, 0, 0);
@@ -3154,7 +3160,7 @@ void CPlayer::UpdatePendingAction() {
     }
 
     const float distance = this->CalcDist(x, this->render.position.y, z);
-    const bool inRange = distance <= static_cast<float>(range * 5) + g_followDistancePadding;
+    const bool inRange = distance <= static_cast<float>(range * 5) + 5.5f;
     const bool atDestination = this->destCellX == column && this->destCellZ == row;
     if (!inRange && !atDestination) {
       if (this->destCellX == cellX && this->destCellZ == cellY) {
@@ -3875,15 +3881,6 @@ void CPlayer::ReapplySkillEffects() {
 // GLOBAL: gl_25218
 bool g_moveRequestPending;
 
-// GLOBAL: gl_26171
-float g_followDistancePadding = 5.5f;
-
-// GLOBAL: gl_28271
-float g_layerDepthEpsilon = 0.00005f;
-
-// GLOBAL: gl_28273
-float g_fadingColumnDistanceScale = 8.0f;
-
 struct PlayerSkillRequest {
   int skill;
   int x;
@@ -4217,7 +4214,7 @@ void CGrannyPc::RenderModel(
 
   matrix rotation;
   rotation.MakeXRotation(1.570796f);
-  rotation.AppendYRotation((this->angle + g_angleDivisor) / g_angleDivisor * g_piApprox);
+  rotation.AppendYRotation((this->angle + g_angleDivisor) / g_angleDivisor * 3.141592f);
   rotation.AppendScale(0.3f, 0.3f, 0.3f);
   vector3d position;
   position = this->render.position;
@@ -4611,18 +4608,18 @@ void CPc::SetState(int state, int resetPosition) {
     if (usesArrow == true) {
       if (this->IsArrowEffectSuppressed() == true) {
         this->SetArrowEffectSuppressed(false);
-        this->attackMotion = g_fadingColumnDistanceScale / this->render.speed + this->attackMotion;
+        this->attackMotion = 8.0f / this->render.speed + this->attackMotion;
       } else {
         CGameMode* mode = g_modeMgr.GetGameMode();
         mode->SpawnArrowEffect(&this->render.position, this->hitTargetAid, this->render.speed * this->attackMotion, 0);
-        this->attackMotion = g_fadingColumnDistanceScale / this->render.speed + this->attackMotion;
+        this->attackMotion = 8.0f / this->render.speed + this->attackMotion;
       }
     }
 
     if (g_session.IsDoramJob(this->GetEffectiveJob(-1)) == true && this->alternateDoramAppearance[0] == 1) {
       CGameMode* mode = g_modeMgr.GetGameMode();
       mode->SpawnArrowEffect(&this->render.position, this->hitTargetAid, this->attackMotion * this->render.speed, this->GetEffectiveJob(-1));
-      this->attackMotion = g_fadingColumnDistanceScale / this->render.speed + this->attackMotion;
+      this->attackMotion = 8.0f / this->render.speed + this->attackMotion;
     }
     break;
   }
@@ -4637,7 +4634,7 @@ void CPc::SetState(int state, int resetPosition) {
     if (this->weaponPair == W_WHIP || this->weaponPair == W_MUSICAL) {
       CGameMode* mode = g_modeMgr.GetGameMode();
       mode->SpawnArrowEffect(&this->render.position, this->hitTargetAid, this->attackMotion * this->render.speed, 0);
-      this->attackMotion = g_fadingColumnDistanceScale / this->render.speed + this->attackMotion;
+      this->attackMotion = 8.0f / this->render.speed + this->attackMotion;
     }
     break;
   }
@@ -5240,17 +5237,16 @@ void CPc::SendMsg(
     case JT_WOLF_WINDHAWK:
       effectId = MAKETYPE_WINDHAWK_WOLF_EFFECT;
       break;
-    case JT_RANGER_2ND:
-      if (g_session.IsBabyJob(this->GetEffectiveJob(-1)) == true) {
-        effectId = MAKETYPE_BABY_WARG_EFFECT;
-        break;
-      }
-      [[fallthrough]];
     case JT_RANGER:
     case JT_RANGER_H:
+    case JT_RANGER_2ND:
     case JT_WOLF_RANGER:
     case JT_WOLF_RANGER_H:
-      effectId = MAKETYPE_WARG_EFFECT;
+      if (g_session.IsBabyJob(this->GetEffectiveJob(-1)) == true) {
+        effectId = MAKETYPE_BABY_WARG_EFFECT;
+      } else {
+        effectId = MAKETYPE_WARG_EFFECT;
+      }
       break;
     default:
       return;

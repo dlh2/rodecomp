@@ -388,10 +388,8 @@ FuncDrawOffset FuncDrawWNDChar::LayerAnchorOffset(int layer, const ActionFrame**
 void FuncDrawWNDChar::LoadResources(const std::list<int>& layers) {
   for (auto it = layers.begin(); it != layers.end(); ++it) {
     const int& layer = *it;
-    __declspec(align(8)) volatile __int64 aligned = 1;
-    std::string sprName;
+    alignas(8) std::string sprName;
     std::string actName;
-    (void)aligned;
     switch (layer) {
       case WNDCHAR_LAYER_BODY: {
         int job = this->m_flags == 1 ? g_session.GetRidingJob(this->m_job) : this->m_job;
@@ -427,9 +425,9 @@ void FuncDrawWNDChar::LoadResources(const std::list<int>& layers) {
     CSprRes* sprite = static_cast<CSprRes*>(ResourceMgr::Instance().Load(sprName));
     CActRes* act = static_cast<CActRes*>(ResourceMgr::Instance().Load(actName));
     if (sprite && act) {
-      std::pair<CSprRes*, CActRes*>& entry = this->m_resources.try_emplace(layer).first->second;
-      entry.second = act;
+      std::pair<CSprRes*, CActRes*>& entry = this->m_resources[layer];
       entry.first = sprite;
+      entry.second = act;
     }
   }
 

@@ -201,9 +201,8 @@ bool CGifRes::Load(const char* name) {
 // OFFSET: 0x00749B60
 // FUNCTION: fn_07854
 bool CGifRes::Decode(const char* name, const void* data, int bytes, bool iconOnly) {
-  CGifRes* volatile self = this;
-  const char* header = static_cast<const char*>(data);
-  if (*reinterpret_cast<const unsigned short*>(header) == 0x4947 && header[2] == 'F') {
+  // STRING: st_03266
+  if (std::memcmp(data, "GIF", 3) == 0) {
     return this->DecodeGif(data, bytes, iconOnly);
   }
 
@@ -213,19 +212,19 @@ bool CGifRes::Decode(const char* name, const void* data, int bytes, bool iconOnl
   }
 
   if (lstrcmpiA(extension, ".bmp") == 0) {
-    return self->DecodeBitmap(data, bytes, iconOnly);
+    return this->DecodeBitmap(data, bytes, iconOnly);
   }
 
   if (lstrcmpiA(extension, ".tga") == 0) {
-    return self->DecodeTga(data, bytes);
+    return this->DecodeTga(data, bytes);
   }
 
   if (lstrcmpiA(extension, ".jpg") == 0) {
-    return self->DecodeJpeg(data, bytes);
+    return this->DecodeJpeg(data, bytes);
   }
 
   if (lstrcmpiA(extension, ".png") == 0) {
-    return self->DecodePng(data, bytes, name);
+    return this->DecodePng(data, bytes, name);
   }
 
   ShowErrorDialog("Unsupport fileformat!", 0);
@@ -328,8 +327,7 @@ void CGifRes::CreateBlank(int width, int height) {
 // FUNCTION: fn_07870
 bool CGifRes::DecodeGif(const void* data, int bytes, bool iconOnly) {
   // STRING: st_03266
-  static constexpr char signature[] = {'G', 'I', 'F'};
-  if (std::memcmp(data, signature, sizeof(signature)) != 0) {
+  if (std::memcmp(data, "GIF", 3) != 0) {
     return false;
   }
 
@@ -394,9 +392,7 @@ bool CGifRes::DecodeGif(const void* data, int bytes, bool iconOnly) {
         identifier.assign(cursor, cursor + blockSize);
         cursor += blockSize;
 
-        // GLOBAL: gl_25984
-        static constexpr char netscape[] = {'N', 'E', 'T', 'S', 'C', 'A', 'P', 'E'};
-        if (identifier.find(netscape, 0, sizeof(netscape)) != std::string::npos) {
+        if (identifier.find("NETSCAPE", 0, 8) != std::string::npos) {
           std::uint16_t subBlock;
           memcpy_s(&subBlock, sizeof(subBlock), cursor, sizeof(subBlock));
           cursor += sizeof(subBlock);

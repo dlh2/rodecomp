@@ -9392,14 +9392,12 @@ static __forceinline void LaunchRippleRings(CRagEffect& effect, const char* name
 void CRagEffect::AlphaDownRipples(const char* name, char kind) {
   if (this->state.stateCnt == 99999998) {
     this->state.stateCnt = 0;
-  } else {
-    if (this->state.stateCnt == 1) {
-      LaunchRippleRings(*this, name, kind, 11.0f, 0, 0.0f);
-    }
+  } else if (this->state.stateCnt == 1) {
+    LaunchRippleRings(*this, name, kind, 11.0f, 0, 0.0f);
+  }
 
-    if (this->state.stateCnt == 2) {
-      LaunchRippleRings(*this, name, kind, 4.0f, 1, 0.2f);
-    }
+  if (this->state.stateCnt == 2) {
+    LaunchRippleRings(*this, name, kind, 4.0f, 1, 0.2f);
   }
 
   if (this->state.stateCnt == 0) {
@@ -9424,7 +9422,7 @@ void CRagEffect::AlphaDownRipples(const char* name, char kind) {
   }
 
   this->state.lastPrim = this->LaunchEffectPrim(PP_3DPARTICLEORBIT, vector3d{0.0f, 0.0f, 0.0f});
-  this->state.lastPrim->state.radius = static_cast<float>(ClampedRandom(200) / 100) * g_pulsingColumnBaseHeightScale + 4.5f;
+  this->state.lastPrim->state.radius = static_cast<float>(ClampedRandom(200) / 100) * 0.75f + 4.5f;
   this->state.lastPrim->state.radiusSpeed = 0.0005f;
   this->state.lastPrim->state.duration = 70;
   this->state.lastPrim->state.longitude = static_cast<float>(ClampedRandom(360));
@@ -11824,9 +11822,6 @@ void CRagEffect::FireArrow() {
 
 // GLOBAL: gl_24762
 static int g_blitzBeatCount;
-
-// GLOBAL: gl_28272
-float g_pulsingColumnBaseHeightScale = 0.75f;
 
 // OFFSET: 0x00C0CAC0
 // FUNCTION: fn_20020
@@ -22305,10 +22300,7 @@ bool CRagEffect::OnProcess3() {
     }
     break;
   case EF_NC_MAGMA_ERUPTION:
-    if (!this->ProcessEZ2STR(0.0f, -25.0f, 0.0f)) {
-      return false;
-    }
-    break;
+    return this->ProcessEZ2STR(0.0f, -25.0f, 0.0f);
   case EF_LG_KINGS_GRACE:
     this->render.position = this->state.parent->render.position;
     if (this->state.stateCnt == 0) {
@@ -24368,9 +24360,7 @@ bool CRagEffect::OnProcess() {
         this->render.position = this->state.parent->render.position;
         PlayEffectWaveInline(*this, "effect\\black_overthrust.wav");
       }
-      if (!this->ProcessEZ2STR(0.0f, -80.0f, 0.0f)) {
-        return false;
-      }
+      this->ProcessEZ2STR(0.0f, -80.0f, 0.0f);
       break;
     case EF_TWOHANDQUICKEN:
     case EF_SPEARQUICKEN:
@@ -24734,9 +24724,7 @@ bool CRagEffect::OnProcess() {
         this->render.position = this->state.parent->render.position;
         PlayEffectWaveInline(*this, "effect\\아숨프티오.wav");
       }
-      if (!this->ProcessEZ2STR(0.0f, -80.0f, 0.0f)) {
-        return false;
-      }
+      this->ProcessEZ2STR(0.0f, -80.0f, 0.0f);
       break;
     case EF_SOULBREAKER2:
       if (this->state.stateCnt == 0) {

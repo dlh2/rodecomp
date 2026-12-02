@@ -430,6 +430,7 @@ void CConnection::SetBlock(unsigned char value) {
 
 // OFFSET: 0x00C7D020
 // FUNCTION: fn_20408
+// VIRTUALIZED: emulated 0x01907E9B
 bool InitializeConnections() {
   if (WSAStartup(MAKEWORD(1, 1), &wsaData) != 0) {
     ShowErrorDialog(OBFUSCATE_TEXT("Failed to load Winsock library!", 0x51BB39B763BBBD8DULL), 0);
@@ -441,15 +442,15 @@ bool InitializeConnections() {
   g_connectionSend = reinterpret_cast<decltype(g_connectionSend)>(GetProcAddress(ws2Module, OBFUSCATE_TEXT("send", 0x3FA3AFA7035DE3FFULL)));
   g_connectionReceive = reinterpret_cast<decltype(g_connectionReceive)>(GetProcAddress(ws2Module, OBFUSCATE_TEXT("recv", 0x114901C7E37F6D49ULL)));
   if (g_connectionSend == nullptr) {
-    g_connectionSend = send;
     MessageBoxA(nullptr, OBFUSCATE_TEXT("GetProcAddress(\"send\") Failed.", 0x7D5D0F110B6B8371ULL),
                 OBFUSCATE_TEXT("Module Hooking Error", 0xADC51BF9C98B413DULL), MB_OK);
+    g_connectionSend = send;
   }
 
   if (g_connectionReceive == nullptr) {
-    g_connectionReceive = recv;
     MessageBoxA(nullptr, OBFUSCATE_TEXT("GetProcAddress(\"recv\") Failed.", 0xDF8117FF49CFF551ULL),
                 OBFUSCATE_TEXT("Module Hooking Error", 0x6BDF334F2BFDAD51ULL), MB_OK);
+    g_connectionReceive = recv;
   }
 
   GetRagConnection().CheckConnectionRuntime();

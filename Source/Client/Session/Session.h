@@ -215,6 +215,11 @@ struct SessionEntry00A4 {
   /* 0024 */ std::vector<int> values;
 };
 
+struct PendingActorNames {
+  /* 0000 */ std::set<std::uint32_t> ids;
+};
+static_assert(sizeof(PendingActorNames) == 0x8);
+
 struct SessionTraits {
   SessionTraits();
 
@@ -685,7 +690,7 @@ public:
   /* 5C18 */ std::uint32_t m_monsterInfoActorId;
   /* 5C1C */ int replayPacketMode;
   /* 5C20 */ long long m_bankBalance;
-  /* 5C28 */ std::map<int, int> actorEffectStates;
+  /* 5C28 */ std::map<int, unsigned long long> actorEffectStates;
   /* 5C30 */ int m_buyingStoreMode;
   /* 5C34 */ int m_buyingStoreDbNumber;
   /* 5C38 */ int m_buyingStoreNoPermission;
@@ -785,7 +790,7 @@ public:
   /* 7F88 */ bool m_loginModeFlag;
   /* 7F8C */ int m_priorityClass;
   /* 7F90 */ int m_showRankingSchedule;
-  /* 7F94 */ std::set<std::uint32_t> pendingActorNames;
+  /* 7F94 */ PendingActorNames pendingActorNames;
   /* 7F9C */ int m_pingLiveSchedule;
   /* 7FA0 */ std::uint32_t m_lastReceiveTick;
   /* 7FA4 */ std::uint32_t m_lastSendTick;
@@ -1263,7 +1268,7 @@ public:
   bool IsMonsterClass(int job);
   int IsPetEgg(int itemId) const;
   const ActionFrame* GetSyncedFrame(CActRes* baseAct, CActRes* act, unsigned action, int baseFrame, std::uint32_t startTime, int* frame);
-  float GetNpcLocationRadius(int job, bool riding);
+  float GetNpcLocationRadius(int job, unsigned char riding);
   void ClearStoreSearchResults();
   int GetRidingJob(int job);
   int GetJobMountType(int job);

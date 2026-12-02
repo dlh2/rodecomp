@@ -7,6 +7,8 @@
 #include "Resource/ResourceMgr.h"
 
 #include <bit>
+#include <utility>
+#include <list>
 #include <windows.h>
 #include <timeapi.h>
 
@@ -48,6 +50,59 @@ namespace {
     return 4;
   }
 }
+
+struct SpriteAtlasKeyDtor {
+  /* 0000 */ const SpriteRleImage* image;
+  /* 0004 */ const std::uint32_t* palette;
+  bool operator==(const SpriteAtlasKeyDtor&) const = default;
+};
+
+struct SpriteAtlasHashDtor {
+  std::size_t operator()(const SpriteAtlasKeyDtor& key) const;
+};
+
+struct SpriteAtlasLookupDtor {
+  /* 0000 */ std::unordered_map<SpriteAtlasKeyDtor, SpriteAtlasRecord*, SpriteAtlasHashDtor> m_lookup;
+
+  ~SpriteAtlasLookupDtor();
+};
+
+template __declspec(noinline) std::unordered_map<SpriteAtlasKeyDtor, SpriteAtlasRecord*, SpriteAtlasHashDtor>::~unordered_map();
+
+// OFFSET: 0x00561CD0
+// FUNCTION: fn_47690
+SpriteAtlasLookupDtor::~SpriteAtlasLookupDtor() {
+}
+
+struct AtlasKey {
+  /* 0000 */ const SpriteRleImage* image;
+  /* 0004 */ const std::uint32_t* palette;
+  bool operator==(const AtlasKey&) const = default;
+};
+
+struct AtlasHash {
+  std::size_t operator()(const AtlasKey& key) const;
+};
+
+struct AtlasPages {
+  /* 0000 */ std::forward_list<SpriteAtlasPage> pages[25];
+  ~AtlasPages();
+};
+
+struct AtlasMapStorage {
+  /* 0000 */ std::unordered_map<AtlasKey, SpriteAtlasRecord*, AtlasHash> lookup;
+  ~AtlasMapStorage();
+};
+
+struct AtlasLookup {
+  /* 0000 */ AtlasMapStorage storage;
+  ~AtlasLookup();
+};
+
+struct AtlasList {
+  /* 0000 */ std::list<std::pair<const AtlasKey, SpriteAtlasRecord*>> entries;
+  ~AtlasList();
+};
 
 // OFFSET: 0x0056F280
 // FUNCTION: fn_02403
@@ -218,12 +273,12 @@ CTexture* SpriteAtlas::Insert(const SpriteRleImage* image, const std::uint32_t* 
     record.u1 = u1;
     record.v1 = static_cast<float>(record.y + image->height) / height;
   } else {
-    if (64 < image->width) {
+    if (image->width > 64) {
       u1 -= 0.005f;
     }
 
-    record.u1 = u1;
     float v1 = static_cast<float>(record.y + image->height) / height;
+    record.u1 = u1;
     if (image->height > 64) {
       v1 -= 0.005f;
     }
@@ -272,4 +327,23 @@ void SpriteAtlas::ClearExpired() {
       }
     }
   }
+}
+
+// OFFSET: 0x00561850
+// FUNCTION: fn_47689
+AtlasPages::~AtlasPages() {
+}
+
+// INLINED
+__declspec(noinline) AtlasMapStorage::~AtlasMapStorage() {
+}
+
+// OFFSET: 0x00561C60
+// FUNCTION: fn_47691
+AtlasList::~AtlasList() {
+}
+
+// OFFSET: 0x00561CD0
+// FUNCTION: fn_47690
+AtlasLookup::~AtlasLookup() {
 }

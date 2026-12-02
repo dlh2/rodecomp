@@ -294,7 +294,7 @@ public:
   };
 
   struct AbyssWave {
-    AbyssWave() : scale(0.0f), offset() {}
+    AbyssWave() : scale(0.0f), offset{0.0f, 0.0f, 0.0f} {}
     AbyssWave(float scale, const vector3d& offset) : scale(scale), offset(offset) {}
 
     /* 0000 */ float scale;
@@ -582,9 +582,7 @@ public:
     /* 00E0 */ long long count;
   };
   /* 00E8 */ double angularRange;
-  /* 00F0 */ float orbitOffsetX;
-  /* 00F4 */ float orbitOffsetY;
-  /* 00F8 */ float orbitOffsetZ;
+  /* 00F0 */ vector3d orbitOffset;
   /* 00FC */ unsigned int startTime;
   /* 0100 */ vector3d targetPosition;
   /* 010C */ vector3d originPosition;

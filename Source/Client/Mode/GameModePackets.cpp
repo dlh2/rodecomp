@@ -225,21 +225,6 @@ char g_pendingWhisperCount;
 // GLOBAL: gl_25467
 std::uint32_t g_playTimeNoticeHours;
 
-// GLOBAL: gl_26232
-float g_cameraYawLimit270 = 270.0f;
-
-// GLOBAL: gl_13426
-float dword_1115448 = 0.7f;
-
-// GLOBAL: gl_25976
-float g_effectIconMidRadius = 1.2f;
-
-// GLOBAL: gl_28463
-float g_earthDriveScaleLevel5 = 0.9f;
-
-// GLOBAL: gl_26243
-float g_fogAlphaPeak = 150.0f;
-
 namespace {
 #pragma pack(push, 1)
   struct SimulationPacketHeader {
@@ -4637,18 +4622,19 @@ void CGameMode::ReceiveItem1748List(const unsigned char* packet) {
 // OFFSET: 0x00D5F5C0
 // FUNCTION: fn_21970
 void CGameMode::ReceiveActorStatusValue(std::uint32_t aid, int status, std::int64_t amount) {
+  const volatile std::uint32_t& actorId = aid;
   CGameActor* actor;
-  if (aid == g_session.m_aid) {
+  if (actorId == g_session.m_aid) {
     actor = this->scene->player;
   } else {
-    actor = this->scene->GetGameActorByAID(aid);
+    actor = this->scene->GetGameActorByAID(actorId);
   }
   if (actor == nullptr) {
     return;
   }
 
   if (status == EF_HPTIME) {
-    if (aid == g_session.m_aid) {
+    if (actorId == g_session.m_aid) {
       g_session.UpdateRandomStats();
       const int hp = g_session.hp + static_cast<int>(amount);
       if (g_session.hp != hp) {
@@ -4658,7 +4644,7 @@ void CGameMode::ReceiveActorStatusValue(std::uint32_t aid, int status, std::int6
     }
     actor->SendMsg(nullptr, AM_MAKE_NUMBER, amount, 0xFF00FF00, MET_NUMBER_HEAL, 0, 0, 0);
   } else if (status == EF_SPTIME) {
-    if (aid == g_session.m_aid) {
+    if (actorId == g_session.m_aid) {
       g_session.UpdateRandomStats();
       int& sp = g_session.m_sp;
       const int value = sp + static_cast<int>(amount);
@@ -4879,6 +4865,7 @@ void CGameMode::Zc_Spirits2(const unsigned char* data) {
 // OFFSET: 0x00D7A920
 // FUNCTION: fn_22192
 void CGameMode::UpdateActorSpiritCount(std::uint32_t aid, std::int16_t count) {
+  volatile std::int16_t& countRef = count;
   if (!aid) {
     return;
   }
@@ -4895,7 +4882,7 @@ void CGameMode::UpdateActorSpiritCount(std::uint32_t aid, std::int16_t count) {
   case JT_DRAGON_KNIGHT_CHICKEN:
     break;
   case JT_ABYSS_CHASER:
-    if (0 == count) {
+    if (0 == countRef) {
       g_effectMgr->Retire(actor->render.accountId, EF_FROM_THE_ABYSS_EFFECT);
       return;
     }
@@ -4903,13 +4890,13 @@ void CGameMode::UpdateActorSpiritCount(std::uint32_t aid, std::int16_t count) {
   case JT_GUNSLINGER:
   case JT_GUNSLINGER_B:
     actor->SendMsg(nullptr, AM_DELETE_EFFECT, EF_CHOOKGI3, 0, 0, 0, 0, 0);
-    if (count == 0) {
+    if (countRef == 0) {
       return;
     }
     break;
   case JT_MONK_B:
     actor->SendMsg(nullptr, AM_DELETE_EFFECT, EF_CHOOKGI2, 0, 0, 0, 0, 0);
-    if (count == 0) {
+    if (countRef == 0) {
       return;
     }
     break;
@@ -4917,13 +4904,13 @@ void CGameMode::UpdateActorSpiritCount(std::uint32_t aid, std::int16_t count) {
   case JT_REBELLION_B:
   case JT_NIGHT_WATCH:
     g_effectMgr->Retire(actor->render.accountId, EF_RL_B_TRAP);
-    if (count == 0) {
+    if (countRef == 0) {
       return;
     }
     break;
   default:
     actor->SendMsg(nullptr, AM_DELETE_EFFECT, EF_CHOOKGI, 0, 0, 0, 0, 0);
-    if (count == 0) {
+    if (countRef == 0) {
       return;
     }
     break;
@@ -4954,12 +4941,11 @@ void CGameMode::UpdateActorSpiritCount(std::uint32_t aid, std::int16_t count) {
   case JT_REBELLION:
   case JT_REBELLION_B:
   case JT_NIGHT_WATCH: {
-    CEffect* coins = g_effectMgr->Spawn(actor->render.accountId, EF_RL_B_TRAP, actor->render.position.x, actor->render.position.y,
-                                        actor->render.position.z, 0, -1, 0, 0);
+    CEffect* coins = g_effectMgr->Spawn(actor->render.accountId, EF_RL_B_TRAP, actor->render.position, 0, -1, 0, 0);
     if (!coins) {
       return;
     }
-    static_cast<CRichsCoinEffect*>(coins)->coinCount = count;
+    static_cast<CRichsCoinEffect*>(coins)->coinCount = countRef;
     coins->Open();
     return;
   }
@@ -4972,14 +4958,17 @@ void CGameMode::UpdateActorSpiritCount(std::uint32_t aid, std::int16_t count) {
       return;
     }
     const int current = static_cast<int>(weapons->emitters.size());
-    if (current < count) {
-      for (int remaining = count - current; remaining != 0; --remaining) {
+    const int wanted = countRef;
+    if (current < wanted) {
+      int remaining = wanted - current;
+      do {
         weapons->AddWeapon();
-      }
-    } else if (current > count) {
-      for (int remaining = current - count; remaining != 0; --remaining) {
+      } while (--remaining != 0);
+    } else if (current > wanted) {
+      int remaining = current - wanted;
+      do {
         weapons->Shoot(5202);
-      }
+      } while (--remaining != 0);
     }
     return;
   }
@@ -4988,12 +4977,13 @@ void CGameMode::UpdateActorSpiritCount(std::uint32_t aid, std::int16_t count) {
     if (!abyss) {
       abyss = g_effectMgr->Spawn(actor->render.accountId, EF_FROM_THE_ABYSS_EFFECT, 0.0f, 0.0f, 0.0f, 0, -1, 0, 0);
     }
+    const std::int16_t level = countRef;
     if (abyss) {
-      static_cast<CFromTheAbyssEffect*>(abyss)->SetLevel(count);
+      static_cast<CFromTheAbyssEffect*>(abyss)->SetLevel(level);
     }
     auto it = std::find_if(g_activeSkillEffects.begin(), g_activeSkillEffects.end(), [](const ActiveSkillEffect& effect) { return effect.id == EFST_ABYSSFORCEWEAPON; });
     if (it != g_activeSkillEffects.end()) {
-      it->value1 = count;
+      it->value1 = level;
     }
     return;
   }
@@ -5007,7 +4997,7 @@ void CGameMode::UpdateActorSpiritCount(std::uint32_t aid, std::int16_t count) {
     case EF_CHOOKGI:
     case EF_CHOOKGI2:
     case EF_CHOOKGI3: {
-      vector3d value{static_cast<float>(count), 0.0f, 0.0f};
+      vector3d value{static_cast<float>(countRef), 0.0f, 0.0f};
       effect->SendMsg(nullptr, AM_SETPOS, 0, reinterpret_cast<int>(&value), 0, 0, 0, 0);
       break;
     }
@@ -5963,798 +5953,945 @@ void CGameMode::ApplyStatusChange(
   }
 
   MessengerMember member = g_session.PartyByAccount(aid);
-  if (aid != g_session.m_aid && (!member.valid || member.offline)) {
-    return;
-  }
+  if (aid == g_session.m_aid || (member.valid && !member.offline)) {
+    char name[256];
+    std::sprintf(name, "");
+    if (aid != g_session.m_aid) {
+      std::sprintf(name, LookupMessage(MSI_CHARACTER_NAME), member.name.c_str());
+    }
 
-  char name[256];
-  std::sprintf(name, g_emptyText);
-  if (aid != g_session.m_aid) {
-    std::sprintf(name, LookupMessage(MSI_CHARACTER_NAME), member.name.c_str());
-  }
+    char message[256];
+    std::memset(message, 0, sizeof(message));
 
-  char message[256];
-  std::memset(message, 0, sizeof(message));
+    std::uint32_t color;
+    if (on) {
+      if (aid == g_session.m_aid) {
+        if (type == EFST_CLAN_INFO) {
+          if (this->scene->player) {
+            this->scene->player->SetSpGauge(1, value2);
+          }
+        } else if (type == EFST_POSTDELAY) {
+          ShortcutCooldownRecord timer;
+          timer.id = 577;
+          timer.end = now + remaining;
+          timer.duration = total;
+          g_session.m_requestTimers.push_back(timer);
+        } else if (type == EFST_HOMUN_SKILL_POSTDELAY) {
+          ShortcutCooldownRecord timer;
+          timer.id = 9999;
+          timer.end = now + remaining;
+          timer.duration = total;
+          g_session.m_requestTimers.push_back(timer);
+        } else if (type == EFST_GDSKILL_POSTDELAY) {
+          ShortcutCooldownRecord timer;
+          for (int requestId = GD_APPROVAL; requestId < GD_LAST; ++requestId) {
+            std::list<ShortcutCooldownRecord>::iterator it = g_session.m_requestTimers.begin();
+            for (; it != g_session.m_requestTimers.end(); ++it) {
+              if (it->id == requestId) {
+                break;
+              }
+            }
 
-  std::uint32_t color;
-  if (on) {
-    if (aid == g_session.m_aid) {
-      if (type == EFST_CLAN_INFO) {
-        if (this->scene->player) {
-          this->scene->player->SetSpGauge(1, value2);
+            timer.id = requestId;
+            timer.end = now + remaining;
+            timer.duration = total;
+            if (it == g_session.m_requestTimers.end()) {
+              g_session.m_requestTimers.push_back(timer);
+            } else {
+              it->end = timer.end;
+            }
+          }
+        } else if (type == EFST_DAILYSENDMAILCNT) {
+          g_rodexMailStore->dailySendCount = value2;
         }
-      } else if (type == EFST_POSTDELAY) {
-        ShortcutCooldownRecord timer;
-        timer.id = 577;
-        timer.end = now + remaining;
-        timer.duration = total;
-        g_session.m_requestTimers.push_back(timer);
-      } else if (type == EFST_HOMUN_SKILL_POSTDELAY) {
-        ShortcutCooldownRecord timer;
-        timer.id = 9999;
-        timer.end = now + remaining;
-        timer.duration = total;
-        g_session.m_requestTimers.push_back(timer);
-      } else if (type == EFST_GDSKILL_POSTDELAY) {
-        ShortcutCooldownRecord timer;
-        for (int requestId = GD_APPROVAL; requestId < GD_LAST; ++requestId) {
-          std::list<ShortcutCooldownRecord>::iterator it = g_session.m_requestTimers.begin();
-          for (; it != g_session.m_requestTimers.end(); ++it) {
-            if (it->id == requestId) {
-              break;
+
+        if (type != EFST_DAILYSENDMAILCNT) {
+          ActiveSkillEffect effect;
+          effect.id = type;
+          effect.expiration = remaining == 9999 ? 999999 : now + remaining;
+          if (type >= EFST_SUMMON1 && type <= EFST_SUMMON5) {
+            effect.value1 = value1 & 3;
+          } else if (type == EFST_ROLLINGCUTTER || type == EFST_HEAD_EQUIPMENT_EFFECT || type == EFST_MADOGEAR_TYPE) {
+            effect.value1 = value1;
+          }
+
+          switch (type) {
+          case EFST_CLIMAX:
+          case EFST_E_SLASH_COUNT:
+            effect.value1 = value1;
+            break;
+          case EFST_ABYSSFORCEWEAPON:
+            effect.value1 = value2;
+            break;
+          default:
+            if (CSkillActionMgr::GetInstance()->HasEfstAction(type) == true) {
+              effect.value2 = value2;
+              effect.value1 = value1;
+              effect.value3 = value3;
+            }
+            break;
+          }
+
+          for (std::vector<ActiveSkillEffect>::iterator it = g_activeSkillEffects.begin(); it != g_activeSkillEffects.end();) {
+            if (it->id == type && (it->id != EFST_HEAD_EQUIPMENT_EFFECT || it->value1 == effect.value1)) {
+              g_cooldownOwner->Remove(it->id);
+              g_activeSkillEffects.erase(it);
+              it = g_activeSkillEffects.begin();
+            } else {
+              ++it;
             }
           }
 
-          timer.id = requestId;
-          timer.end = now + remaining;
-          timer.duration = total;
-          if (it == g_session.m_requestTimers.end()) {
-            g_session.m_requestTimers.push_back(timer);
-          } else {
-            it->end = timer.end;
+          effect.totalDuration = total;
+          effect.remainingDuration = remaining;
+          if (effect.expiration != 999999) {
+            g_cooldownOwner->Register(effect.id, total, now, total - remaining);
           }
+          g_activeSkillEffects.push_back(effect);
         }
-      } else if (type == EFST_DAILYSENDMAILCNT) {
-        g_rodexMailStore->dailySendCount = value2;
       }
 
-      if (type != EFST_DAILYSENDMAILCNT) {
-        ActiveSkillEffect effect;
-        effect.id = type;
-        effect.expiration = remaining == 9999 ? 999999 : now + remaining;
-        if (type >= EFST_SUMMON1 && type <= EFST_SUMMON5) {
-          effect.value1 = value1 & 3;
-        } else if (type == EFST_ROLLINGCUTTER || type == EFST_HEAD_EQUIPMENT_EFFECT || type == EFST_MADOGEAR_TYPE) {
-          effect.value1 = value1;
-        }
-
-        if (type == EFST_CLIMAX || type == EFST_E_SLASH_COUNT) {
-          effect.value1 = value1;
-        } else if (type == EFST_ABYSSFORCEWEAPON) {
-          effect.value1 = value2;
-        } else if (CSkillActionMgr::GetInstance()->HasEfstAction(type) == true) {
-          effect.value2 = value2;
-          effect.value1 = value1;
-          effect.value3 = value3;
-        }
-
-        for (std::vector<ActiveSkillEffect>::iterator it = g_activeSkillEffects.begin(); it != g_activeSkillEffects.end();) {
-          if (it->id == type && (it->id != EFST_HEAD_EQUIPMENT_EFFECT || it->value1 == effect.value1)) {
-            g_cooldownOwner->Remove(it->id);
-            g_activeSkillEffects.erase(it);
-            it = g_activeSkillEffects.begin();
-          } else {
-            ++it;
+      color = 0xFFFF00;
+      switch (type) {
+      case EFST_TWOHANDQUICKEN:
+      case EFST_ATTHASTE_POTION1:
+      case EFST_ATTHASTE_POTION2:
+      case EFST_ATTHASTE_POTION3:
+      case EFST_ATTHASTE_INFINITY:
+      case EFST_SPEARQUICKEN:
+      case EFST_ONEHANDQUICKEN:
+        std::sprintf(message, LookupMessage(MSI_INCATTACKSPEED));
+        break;
+      case EFST_WHISTLE:
+      case EFST_ASSASSINCROSS:
+      case EFST_POEMBRAGI:
+      case EFST_APPLEIDUN:
+      case EFST_HUMMING:
+      case EFST_DONTFORGETME:
+      case EFST_FORTUNEKISS:
+      case EFST_SERVICEFORYOU:
+      case EFST_RICHMANKIM:
+      case EFST_ETERNALCHAOS:
+      case EFST_DRUMBATTLEFIELD:
+      case EFST_RINGNIBELUNGEN:
+      case EFST_ROKISWEIL:
+      case EFST_INTOABYSS:
+      case EFST_SIEGFRIED:
+      case EFST_SUMMON1:
+      case EFST_SUMMON2:
+      case EFST_SUMMON3:
+      case EFST_SUMMON4:
+      case EFST_SUMMON5:
+      case EFST_SATURDAY_NIGHT_FEVER:
+      case EFST_MELODYOFSINK:
+      case EFST_BEYOND_OF_WARCRY:
+      case EFST_UNLIMITED_HUMMING_VOICE:
+      case EFST_KO_JYUMONJIKIRI:
+      case EFST_MEIKYOUSISUI:
+      case EFST_KYOMU:
+      case EFST_KAGEMUSYA:
+      case EFST_ZANGETSU:
+      case EFST_GENSOU:
+      case EFST_AKAITSUKI:
+      case EFST_HAT_EFFECT:
+      case EFST_OFFERTORIUM:
+      case EFST_TELEKINESIS_INTENSE:
+      case EFST_MOONSTAR:
+      case EFST_STRANGELIGHTS:
+      case EFST_FULL_THROTTLE:
+      case EFST_REBOUND:
+      case EFST_SUPER_STAR:
+      case EFST_DARKCROW:
+      case EFST_ILLUSIONDOPING:
+      case EFST_WIDEWEB:
+      case EFST_CHILL:
+      case EFST_BURNT:
+      case EFST_C_MARKER:
+      case EFST_ANTI_M_BLAST:
+      case EFST_DECORATION_OF_MUSIC:
+      case EFST_FLOWERSMOKE:
+      case EFST_FSTONE:
+      case EFST_QSCARABA:
+      case EFST_LJOSALFAR:
+      case EFST_HAPPINESS_STAR:
+      case EFST_DRESS_UP:
+      case EFST_MAPLE_FALLS:
+      case EFST_MARKING_USE_CHANGEMONSTER:
+      case EFST_MERMAID_LONGING:
+      case EFST_MAGICAL_FEATHER:
+      case EFST_TIME_ACCESSORY:
+      case EFST_HEAD_EQUIPMENT_EFFECT:
+      case EFST_SV_ROOTTWIST:
+      case EFST_BITESCAR:
+      case EFST_TUNAPARTY:
+      case EFST_SPRITEMABLE:
+      case EFST_SOULATTACK:
+      case EFST_IMMUNE_PROPERTY_NOTHING:
+      case EFST_IMMUNE_PROPERTY_WATER:
+      case EFST_IMMUNE_PROPERTY_GROUND:
+      case EFST_IMMUNE_PROPERTY_FIRE:
+      case EFST_IMMUNE_PROPERTY_WIND:
+      case EFST_IMMUNE_PROPERTY_POISON:
+      case EFST_IMMUNE_PROPERTY_SAINT:
+      case EFST_IMMUNE_PROPERTY_DARKNESS:
+      case EFST_IMMUNE_PROPERTY_TELEKINESIS:
+      case EFST_IMMUNE_PROPERTY_UNDEAD:
+      case EFST_LUNARSTANCE:
+      case EFST_UNIVERSESTANCE:
+      case EFST_SUNSTANCE:
+      case EFST_FLASHKICK:
+      case EFST_STARSTANCE:
+      case EFST_GRAVITYCONTROL:
+      case EFST_SOULUNITY:
+      case EFST_SOUND_OF_DESTRUCTION:
+      case EFST_EARTHSHAKER:
+      case EFST_MISTY_FROST:
+      case EFST_MAGIC_POISON:
+      case EFST_PRISON:
+      case EFST_DEADLY_DEFEASANCE:
+      case EFST_HELLS_PLANT_ARMOR:
+      case EFST_RELIEVE_DAMAGE:
+      case EFST_LOCKON_LASER:
+      case EFST_DRAGONIC_AURA:
+      case EFST_CLIMAX_CRYIMP:
+      case EFST_HOLY_OIL:
+      case EFST_E_SLASH_COUNT:
+      case EFST_MEDIALE:
+      case EFST_HANDICAPSTATE_DEEPBLIND:
+      case EFST_HANDICAPSTATE_DEEPSILENCE:
+      case EFST_HANDICAPSTATE_LASSITUDE:
+      case EFST_HANDICAPSTATE_FROSTBITE:
+      case EFST_HANDICAPSTATE_SWOONING:
+      case EFST_HANDICAPSTATE_LIGHTNINGSTRIKE:
+      case EFST_HANDICAPSTATE_CRYSTALLIZATION:
+      case EFST_HANDICAPSTATE_CONFLAGRATION:
+      case EFST_HANDICAPSTATE_MISFORTUNE:
+      case EFST_HANDICAPSTATE_DEADLYPOISON:
+      case EFST_HANDICAPSTATE_DEPRESSION:
+      case EFST_HANDICAPSTATE_HOLYFLAME:
+      case EFST_FIRST_BRAND:
+      case EFST_SECOND_BRAND:
+      case EFST_SECOND_JUDGE:
+      case EFST_THIRD_EXOR_FLAME:
+      case EFST_FIRST_FAITH_POWER:
+      case EFST_SOUNDBLEND:
+      case EFST_CLOUD_POISON:
+      case EFST_SPORE_EXPLOSION_DEBUFF:
+      case EFST_CURSE_R_CUBE:
+      case EFST_CURSE_B_CUBE:
+      case EFST_KILLING_AURA:
+      case EFST_BLOCK:
+        break;
+      case EFST_ROLLINGCUTTER:
+        if (aid == g_session.m_aid) {
+          CPlayer* player = this->scene->player;
+          for (int i = 0; i < 10; ++i) {
+            g_effectMgr->Retire(player->render.accountId, EF_NEW_ROLLINGCUTTER_COUNT_01 + i);
+            g_effectMgr->Retire(player->render.accountId, EF_MINEFFECT_ROLLINGCUTTER_01 + i);
           }
+          g_effectMgr->Spawn(
+            player->render.accountId, g_serviceOptions.Get(TT_MIN_EFFECT_ON_OFF) ? value1 + (EF_MINEFFECT_ROLLINGCUTTER_01 - 1) : value1 + (EF_NEW_ROLLINGCUTTER_COUNT_01 - 1), vector3d{0.0f, 0.0f, 0.0f}, 0, -1, 0, 0
+          );
+          std::sprintf(message, "");
         }
-
-        effect.totalDuration = total;
-        effect.remainingDuration = remaining;
-        if (effect.expiration != 999999) {
-          g_cooldownOwner->Register(effect.id, total, now, total - remaining);
+        break;
+      case EFST_SIREN:
+        if (aid == g_session.m_aid) {
+          CPlayer* player = this->scene->player;
+          player->SendMsg(nullptr, AM_DELETE_EFFECT, EF_HEARTASURA, 0, 0, 0, 0, 0);
+          player->LaunchEffect(EF_HEARTASURA, vector3d{0.0f, 0.0f, 0.0f}, 0.0f);
+          std::sprintf(message, "");
         }
-        g_activeSkillEffects.push_back(effect);
-      }
-    }
-
-    color = 0xFFFF00;
-    switch (type) {
-    case EFST_TWOHANDQUICKEN:
-    case EFST_ATTHASTE_POTION1:
-    case EFST_ATTHASTE_POTION2:
-    case EFST_ATTHASTE_POTION3:
-    case EFST_ATTHASTE_INFINITY:
-    case EFST_SPEARQUICKEN:
-    case EFST_ONEHANDQUICKEN:
-      std::sprintf(message, LookupMessage(MSI_INCATTACKSPEED));
-      break;
-    case EFST_WHISTLE:
-    case EFST_ASSASSINCROSS:
-    case EFST_POEMBRAGI:
-    case EFST_APPLEIDUN:
-    case EFST_HUMMING:
-    case EFST_DONTFORGETME:
-    case EFST_FORTUNEKISS:
-    case EFST_SERVICEFORYOU:
-    case EFST_RICHMANKIM:
-    case EFST_ETERNALCHAOS:
-    case EFST_DRUMBATTLEFIELD:
-    case EFST_RINGNIBELUNGEN:
-    case EFST_ROKISWEIL:
-    case EFST_INTOABYSS:
-    case EFST_SIEGFRIED:
-    case EFST_SUMMON1:
-    case EFST_SUMMON2:
-    case EFST_SUMMON3:
-    case EFST_SUMMON4:
-    case EFST_SUMMON5:
-    case EFST_SATURDAY_NIGHT_FEVER:
-    case EFST_MELODYOFSINK:
-    case EFST_BEYOND_OF_WARCRY:
-    case EFST_UNLIMITED_HUMMING_VOICE:
-    case EFST_KO_JYUMONJIKIRI:
-    case EFST_MEIKYOUSISUI:
-    case EFST_KYOMU:
-    case EFST_KAGEMUSYA:
-    case EFST_ZANGETSU:
-    case EFST_GENSOU:
-    case EFST_AKAITSUKI:
-    case EFST_HAT_EFFECT:
-    case EFST_OFFERTORIUM:
-    case EFST_TELEKINESIS_INTENSE:
-    case EFST_MOONSTAR:
-    case EFST_STRANGELIGHTS:
-    case EFST_FULL_THROTTLE:
-    case EFST_REBOUND:
-    case EFST_SUPER_STAR:
-    case EFST_DARKCROW:
-    case EFST_ILLUSIONDOPING:
-    case EFST_WIDEWEB:
-    case EFST_CHILL:
-    case EFST_BURNT:
-    case EFST_C_MARKER:
-    case EFST_ANTI_M_BLAST:
-    case EFST_DECORATION_OF_MUSIC:
-    case EFST_FLOWERSMOKE:
-    case EFST_FSTONE:
-    case EFST_QSCARABA:
-    case EFST_LJOSALFAR:
-    case EFST_HAPPINESS_STAR:
-    case EFST_DRESS_UP:
-    case EFST_MAPLE_FALLS:
-    case EFST_MARKING_USE_CHANGEMONSTER:
-    case EFST_MERMAID_LONGING:
-    case EFST_MAGICAL_FEATHER:
-    case EFST_TIME_ACCESSORY:
-    case EFST_HEAD_EQUIPMENT_EFFECT:
-    case EFST_SV_ROOTTWIST:
-    case EFST_BITESCAR:
-    case EFST_TUNAPARTY:
-    case EFST_SPRITEMABLE:
-    case EFST_SOULATTACK:
-    case EFST_IMMUNE_PROPERTY_NOTHING:
-    case EFST_IMMUNE_PROPERTY_WATER:
-    case EFST_IMMUNE_PROPERTY_GROUND:
-    case EFST_IMMUNE_PROPERTY_FIRE:
-    case EFST_IMMUNE_PROPERTY_WIND:
-    case EFST_IMMUNE_PROPERTY_POISON:
-    case EFST_IMMUNE_PROPERTY_SAINT:
-    case EFST_IMMUNE_PROPERTY_DARKNESS:
-    case EFST_IMMUNE_PROPERTY_TELEKINESIS:
-    case EFST_IMMUNE_PROPERTY_UNDEAD:
-    case EFST_LUNARSTANCE:
-    case EFST_UNIVERSESTANCE:
-    case EFST_SUNSTANCE:
-    case EFST_FLASHKICK:
-    case EFST_STARSTANCE:
-    case EFST_GRAVITYCONTROL:
-    case EFST_SOULUNITY:
-    case EFST_SOUND_OF_DESTRUCTION:
-    case EFST_EARTHSHAKER:
-    case EFST_MISTY_FROST:
-    case EFST_MAGIC_POISON:
-    case EFST_PRISON:
-    case EFST_DEADLY_DEFEASANCE:
-    case EFST_HELLS_PLANT_ARMOR:
-    case EFST_RELIEVE_DAMAGE:
-    case EFST_LOCKON_LASER:
-    case EFST_DRAGONIC_AURA:
-    case EFST_CLIMAX_CRYIMP:
-    case EFST_HOLY_OIL:
-    case EFST_E_SLASH_COUNT:
-    case EFST_MEDIALE:
-    case EFST_HANDICAPSTATE_DEEPBLIND:
-    case EFST_HANDICAPSTATE_DEEPSILENCE:
-    case EFST_HANDICAPSTATE_LASSITUDE:
-    case EFST_HANDICAPSTATE_FROSTBITE:
-    case EFST_HANDICAPSTATE_SWOONING:
-    case EFST_HANDICAPSTATE_LIGHTNINGSTRIKE:
-    case EFST_HANDICAPSTATE_CRYSTALLIZATION:
-    case EFST_HANDICAPSTATE_CONFLAGRATION:
-    case EFST_HANDICAPSTATE_MISFORTUNE:
-    case EFST_HANDICAPSTATE_DEADLYPOISON:
-    case EFST_HANDICAPSTATE_DEPRESSION:
-    case EFST_HANDICAPSTATE_HOLYFLAME:
-    case EFST_FIRST_BRAND:
-    case EFST_SECOND_BRAND:
-    case EFST_SECOND_JUDGE:
-    case EFST_THIRD_EXOR_FLAME:
-    case EFST_FIRST_FAITH_POWER:
-    case EFST_SOUNDBLEND:
-    case EFST_CLOUD_POISON:
-    case EFST_SPORE_EXPLOSION_DEBUFF:
-    case EFST_CURSE_R_CUBE:
-    case EFST_CURSE_B_CUBE:
-    case EFST_KILLING_AURA:
-    case EFST_BLOCK:
-      break;
-    case EFST_ROLLINGCUTTER:
-      if (aid == g_session.m_aid) {
-        CPlayer* player = this->scene->player;
-        for (int i = 0; i < 10; ++i) {
-          g_effectMgr->Retire(player->render.accountId, EF_NEW_ROLLINGCUTTER_COUNT_01 + i);
-          g_effectMgr->Retire(player->render.accountId, EF_MINEFFECT_ROLLINGCUTTER_01 + i);
+        break;
+      case EFST_SONG_OF_MANA:
+        if (aid == g_session.m_aid) {
+          CPlayer* player = this->scene->player;
+          player->SendMsg(nullptr, AM_DELETE_EFFECT, EF_CIRCLEPOWER3, 0, 0, 0, 0, 0);
+          player->LaunchEffect(EF_CIRCLEPOWER3, vector3d{0.0f, 0.0f, 0.0f}, 0.0f);
+          std::sprintf(message, "");
         }
-        g_effectMgr->Spawn(
-          player->render.accountId, g_serviceOptions.Get(TT_MIN_EFFECT_ON_OFF) ? value1 + (EF_MINEFFECT_ROLLINGCUTTER_01 - 1) : value1 + (EF_NEW_ROLLINGCUTTER_COUNT_01 - 1), vector3d{0.0f, 0.0f, 0.0f}, 0, -1, 0, 0
-        );
-        std::sprintf(message, g_emptyText);
-      }
-      break;
-    case EFST_SIREN:
-      if (aid == g_session.m_aid) {
-        CPlayer* player = this->scene->player;
-        player->SendMsg(nullptr, AM_DELETE_EFFECT, EF_HEARTASURA, 0, 0, 0, 0, 0);
-        player->LaunchEffect(EF_HEARTASURA, vector3d{0.0f, 0.0f, 0.0f}, 0.0f);
-        std::sprintf(message, g_emptyText);
-      }
-      break;
-    case EFST_SONG_OF_MANA:
-      if (aid == g_session.m_aid) {
-        CPlayer* player = this->scene->player;
-        player->SendMsg(nullptr, AM_DELETE_EFFECT, EF_CIRCLEPOWER3, 0, 0, 0, 0, 0);
-        player->LaunchEffect(EF_CIRCLEPOWER3, vector3d{0.0f, 0.0f, 0.0f}, 0.0f);
-        std::sprintf(message, g_emptyText);
-      }
-      break;
-    case EFST_DANCE_WITH_WUG:
-      if (aid == g_session.m_aid) {
-        CPlayer* player = this->scene->player;
-        player->SendMsg(nullptr, AM_DELETE_EFFECT, EF_CIRCLEPOWER4, 0, 0, 0, 0, 0);
-        player->LaunchEffect(EF_CIRCLEPOWER4, vector3d{0.0f, 0.0f, 0.0f}, 0.0f);
-        std::sprintf(message, g_emptyText);
-      }
-      break;
-    case EFST_LERADS_DEW:
-      if (aid == g_session.m_aid) {
-        CPlayer* player = this->scene->player;
-        player->SendMsg(nullptr, AM_DELETE_EFFECT, EF_CIRCLEPOWER5, 0, 0, 0, 0, 0);
-        player->LaunchEffect(EF_CIRCLEPOWER5, vector3d{0.0f, 0.0f, 0.0f}, 0.0f);
-        std::sprintf(message, g_emptyText);
-      }
-      break;
-    case EFST_DEEP_SLEEP:
-      if (aid == g_session.m_aid) {
-        this->scene->player->SendMsg(nullptr, AM_MAKE_SLEEP_EFFECT, 0, 0, 0, 0, 0, 0);
-        std::sprintf(message, g_emptyText);
-      }
-      break;
-    case EFST_NETHERWORLD:
-      if (aid == g_session.m_aid) {
-        this->scene->player->SendMsg(nullptr, AM_DELETE_EFFECT, EF_NPC_STOP, 0, 0, 0, 0, 0);
-        std::sprintf(message, g_emptyText);
-      }
-      break;
-    case EFST_WUGDASH:
-      if (aid == g_session.m_aid) {
-        this->scene->player->LaunchEffect(EF_BUNSINJYUTSU2, vector3d{0.0f, 0.0f, 0.0f}, 0.0f);
-        std::sprintf(message, g_emptyText);
-      }
-      break;
-    case EFST_IMPOSITIO:
-      std::sprintf(message, LookupMessage(MSI_INC_ATTACKDAMAGE_ABILITYPOWER));
-      break;
-    case EFST_SUFFRAGIUM:
-      std::sprintf(message, LookupMessage(MSI_FASTPREDELAY));
-      break;
-    case EFST_ENCHANTPOISON:
-      std::sprintf(message, LookupMessage(MSI_WEAPONPROPERTYPOISON));
-      break;
-    case EFST_ASPERSIO:
-    case EFST_WEAPONPROPERTY:
-      std::sprintf(message, LookupMessage(MSI_WEAPONPROPERTYSAINT));
-      break;
-    case EFST_BENEDICTIO:
-      std::sprintf(message, LookupMessage(MSI_ARMORPROPERTYSAINT));
-      break;
-    case EFST_KYRIE:
-      std::sprintf(message, LookupMessage(MSI_BARRIOR));
-      break;
-    case EFST_WEAPONPERFECT:
-      std::sprintf(message, LookupMessage(MSI_PERFECTDAMAGE));
-      break;
-    case EFST_OVERTHRUST:
-    case EFST_OVERTHRUSTMAX:
-      std::sprintf(message, LookupMessage(MSI_INCWEAPONATTACK));
-      break;
-    case EFST_MAXIMIZE:
-      std::sprintf(message, LookupMessage(MSI_MAXIMIZE));
-      break;
-    case EFST_INC_AGI:
-    case EFST_MOVHASTE_POTION:
-    case EFST_MOVHASTE_INFINITY:
-      std::sprintf(message, LookupMessage(MSI_SPEEDUP));
-      break;
-    case EFST_DEC_AGI:
-      std::sprintf(message, LookupMessage(MSI_SPEEDDOWN));
-      break;
-    case EFST_POISONREACT:
-      std::sprintf(message, LookupMessage(MSI_ENST_POISONREACT));
-      break;
-    case EFST_QUAGMIRE:
-      std::sprintf(message, LookupMessage(MSI_ENST_QUAGMIRE));
-      break;
-    case EFST_ANGELUS:
-      std::sprintf(message, LookupMessage(MSI_ENST_ANGELUS2));
-      break;
-    case EFST_BLESSING:
-      std::sprintf(message, LookupMessage(MSI_ENST_BLESSING2));
-      break;
-    case EFST_SLOWPOISON:
-      std::sprintf(message, LookupMessage(MSI_ENST_SLOWPOISON));
-      break;
-    case EFST_MAGNIFICAT:
-      std::sprintf(message, LookupMessage(MSI_ENST_MAGNIFICAT));
-      break;
-    case EFST_GLORIA:
-      std::sprintf(message, LookupMessage(MSI_ENST_GLORIA));
-      break;
-    case EFST_LEXAETERNA:
-      std::sprintf(message, LookupMessage(MSI_ENST_LEXAETERNA));
-      break;
-    case EFST_ADRENALINE:
-    case EFST_ADRENALINE2:
-      std::sprintf(message, LookupMessage(MSI_ENST_ADRENALINE));
-      break;
-    case EFST_TRICKDEAD:
-      std::sprintf(message, g_emptyText);
-      if (aid == g_session.m_aid) {
-        this->scene->player->SetAction(SPRITE_ACTION_DEAD, 4, MT_ONETIME);
-        this->scene->player->render.isMotionFreezed = true;
-      }
-      break;
-    case EFST_SHOUT:
-      std::sprintf(message, LookupMessage(MSI_ENST_SHOUT2));
-      break;
-    case EFST_ENERGYCOAT:
-      std::sprintf(message, LookupMessage(MSI_ENST_ENERGYCOAT));
-      break;
-    case EFST_BROKENARMOR:
-      std::sprintf(message, LookupMessage(MSI_ENST_BROKENAMOR));
-      break;
-    case EFST_BROKENWEAPON:
-      std::sprintf(message, LookupMessage(MSI_ENST_BROKENWEAPON));
-      break;
-    case EFST_CHASEWALK2:
-      if (aid == g_session.m_aid) {
-        g_soundMgr->PlayWave("lava_golem_move.wav", 0.0f, 0.0f, 0.0f, 250, 40, 1.0f, 0);
-      }
-      std::sprintf(message, g_emptyText);
-      break;
-    case EFST_PROVOKE:
-    case EFST_ENDURE:
-    case EFST_CONCENTRATION:
-    case EFST_HIDING:
-    case EFST_CLOAKING:
-    case EFST_CRUCIS:
-    case EFST_RIDING:
-    case EFST_FALCON:
-    case EFST_ILLUSION:
-    case EFST_PROTECTWEAPON:
-    case EFST_PROTECTSHIELD:
-    case EFST_PROTECTARMOR:
-    case EFST_PROTECTHELM:
-    case EFST_PROVIDENCE:
-    case EFST_EXPLOSIONSPIRITS:
-    case EFST_STEELBODY:
-    case EFST_STOP:
-    case EFST_PROPERTYUNDEAD:
-    case EFST_POWERUP:
-    case EFST_AURABLADE:
-    case EFST_PARRYING:
-    case EFST_LKCONCENTRATION:
-    case EFST_BERSERK:
-    case EFST_ASSUMPTIO:
-    case EFST_GROUNDMAGIC:
-    case EFST_MAGICPOWER:
-    case EFST_EDP:
-    case EFST_TRUESIGHT:
-    case EFST_WINDWALK:
-    case EFST_MELTDOWN:
-    case EFST_CARTBOOST:
-    case EFST_SWORDREJECT:
-    case EFST_MARIONETTE_MASTER:
-    case EFST_MARIONETTE:
-    case EFST_MOON:
-    case EFST_BLOODING:
-    case EFST_JOINTBEAT:
-    case EFST_PROTECTEXP:
-    case EFST_AUTOBERSERK:
-    case EFST_RUN:
-    case EFST_TING:
-    case EFST_STORMKICK_ON:
-    case EFST_DOWNKICK_ON:
-    case EFST_TURNKICK_ON:
-    case EFST_COUNTER_ON:
-    case EFST_DODGE_ON:
-    case EFST_STRUP:
-    case EFST_SOULLINK:
-    case EFST_PLUSATTACKPOWER:
-    case EFST_PLUSMAGICPOWER:
-    case EFST_DEVIL1:
-    case EFST_KAITE:
-    case EFST_KAIZEL:
-    case EFST_KAAHI:
-    case EFST_KAUPE:
-    case EFST_SMA_READY:
-    case EFST_SKE:
-    case EFST_SG_SUN_WARM:
-    case EFST_SG_MOON_WARM:
-    case EFST_SG_STAR_WARM:
-    case EFST_SUN_COMFORT:
-    case EFST_MOON_COMFORT:
-    case EFST_STAR_COMFORT:
-    case EFST_PRESERVE:
-    case EFST_CLAIRVOYANCE:
-    case EFST_DOUBLECASTING:
-    case EFST_TAROTCARD:
-    case EFST_CR_SHRINK:
-    case EFST_WZ_SIGHTBLASTER:
-    case EFST_DC_WINKCHARM:
-    case EFST_RG_CCONFINE_M:
-    case EFST_RG_CCONFINE_S:
-    case EFST_GS_MADNESSCANCEL:
-    case EFST_GS_GATLINGFEVER:
-    case EFST_EARTHSCROLL:
-    case EFST_NJ_UTSUSEMI:
-    case EFST_NJ_BUNSINJYUTSU:
-    case EFST_NJ_NEN:
-    case EFST_GS_ADJUSTMENT:
-    case EFST_GS_ACCURACY:
-    case EFST_NJ_SUITON:
-    case EFST_PET:
-    case EFST_MENTAL:
-    case EFST_EXPMEMORY:
-    case EFST_PERFORMANCE:
-    case EFST_GAIN:
-    case EFST_GRIFFON:
-    case EFST_DRIFT:
-    case EFST_WALLSHIFT:
-    case EFST_REINCARNATION:
-    case EFST_PATTACK:
-    case EFST_PSPEED:
-    case EFST_PDEFENSE:
-    case EFST_PCRITICAL:
-    case EFST_RANKING:
-    case EFST_PTRIPLE:
-    case EFST_DENERGY:
-    case EFST_WAVE1:
-    case EFST_WAVE2:
-    case EFST_WAVE3:
-    case EFST_WAVE4:
-    case EFST_DAURA:
-    case EFST_DFREEZER:
-    case EFST_DPUNISH:
-    case EFST_DBARRIER:
-    case EFST_DWARNING:
-    case EFST_DGAUGE:
-    case EFST_DACCEL:
-    case EFST_DBLOCK:
-    case EFST_DA_ENERGY:
-    case EFST_DA_FIRSTSLOT:
-    case EFST_DA_HEADDEF:
-    case EFST_DA_SPACE:
-    case EFST_DA_TRANSFORM:
-    case EFST_DA_ITEMREBUILD:
-    case EFST_DA_DARKPOWER:
-    case EFST_DA_EARPLUG:
-    case EFST_DA_CONTRACT:
-    case EFST_DA_BLACK:
-    case EFST_DA_MAGICCART:
-    case EFST_CRYSTAL:
-    case EFST_DA_REBUILD:
-    case EFST_DA_EDARKNESS:
-    case EFST_DA_EGUARDIAN:
-    case EFST_DA_TIMEOUT:
-    case EFST_SLOWCAST:
-    case EFST_CRITICALWOUND:
-    case EFST_MOVHASTE_HORSE:
-    case EFST_PROTECT_DEF:
-    case EFST_PROTECT_MDEF:
-    case EFST_HEALPLUS:
-    case EFST_S_LIFEPOTION:
-    case EFST_L_LIFEPOTION:
-    case EFST_CRITICALPERCENT:
-    case EFST_PLUSAVOIDVALUE:
-    case EFST_ATKER_ASPD:
-    case EFST_TARGET_ASPD:
-    case EFST_ATKER_MOVESPEED:
-    case EFST_ATKER_BLOOD:
-    case EFST_TARGET_BLOOD:
-    case EFST_ARMOR_PROPERTY:
-    case EFST_PARTYFLEE:
-    case EFST_ANGEL_PROTECT:
-    case EFST_ENCHANTBLADE:
-    case EFST_REFRESH:
-    case EFST_GIANTGROWTH:
-    case EFST_STONEHARDSKIN:
-    case EFST_VITALITYACTIVATION:
-    case EFST_FIGHTINGSPIRIT:
-    case EFST_ABUNDANCE:
-    case EFST_VENOMIMPRESS:
-    case EFST_ORATIO:
-    case EFST_CLOAKINGEXCEED:
-    case EFST_HALLUCINATIONWALK:
-    case EFST_RENOVATIO:
-    case EFST_WEAPONBLOCKING:
-    case EFST_POISONINGWEAPON:
-    case EFST_TOXIN:
-    case EFST_PARALYSE:
-    case EFST_VENOMBLEED:
-    case EFST_MAGICMUSHROOM:
-    case EFST_DEATHHURT:
-    case EFST_PYREXIA:
-    case EFST_OBLIVIONCURSE:
-    case EFST_LEECHESEND:
-    case EFST_DUPLELIGHT:
-    case EFST_FROSTMISTY:
-    case EFST_FEARBREEZE:
-    case EFST_ELECTRICSHOCKER:
-    case EFST_RECOGNIZEDSPELL:
-    case EFST_WUGRIDER:
-    case EFST_CAMOUFLAGE:
-    case EFST_ACCELERATION:
-    case EFST_HOVERING:
-    case EFST_SHAPESHIFT:
-    case EFST_INFRAREDSCAN:
-    case EFST_NEUTRALBARRIER:
-    case EFST_STEALTHFIELD:
-    case EFST_MANU_ATK:
-    case EFST_MANU_DEF:
-    case EFST_SPL_ATK:
-    case EFST_SPL_DEF:
-    case EFST_REPRODUCE:
-    case EFST_MANU_MATK:
-    case EFST_SPL_MATK:
-    case EFST_STR_SCROLL:
-    case EFST_INT_SCROLL:
-    case EFST_LG_REFLECTDAMAGE:
-    case EFST_AUTOSHADOWSPELL:
-    case EFST_SHADOWFORM:
-    case EFST_SHIELDSPELL_DEF:
-    case EFST_SHIELDSPELL_MDEF:
-    case EFST_SHIELDSPELL_REF:
-    case EFST_BODYPAINT:
-    case EFST_ADORAMUS:
-    case EFST_PRESTIGE:
-    case EFST_INVISIBILITY:
-    case EFST_DEADLYINFECT:
-    case EFST_BANDING:
-    case EFST_INSPIRATION:
-    case EFST_ENERVATION:
-    case EFST_GROOMY:
-    case EFST_RAISINGDRAGON:
-    case EFST_IGNORANCE:
-    case EFST_LAZINESS:
-    case EFST_LIGHTNINGWALK:
-    case EFST_ACARAJE:
-    case EFST_UNLUCKY:
-    case EFST_CURSEDCIRCLE_ATKER:
-    case EFST_CURSEDCIRCLE_TARGET:
-    case EFST_WEAKNESS:
-    case EFST_CRESCENTELBOW:
-    case EFST_STRIPACCESSARY:
-    case EFST_MANHOLE:
-    case EFST_POPECOOKIE:
-    case EFST_GENTLETOUCH_ENERGYGAIN:
-    case EFST_GENTLETOUCH_CHANGE:
-    case EFST_GENTLETOUCH_REVITALIZE:
-    case EFST_SWING:
-    case EFST_SYMPHONY_LOVE:
-    case EFST_SIRCLEOFNATURE:
-    case EFST_COLD:
-    case EFST_GLOOMYDAY:
-    case EFST_CLOUD_KILL:
-    case EFST_RUSH_WINDMILL:
-    case EFST_ECHOSONG:
-    case EFST_HARMONIZE:
-    case EFST_STRIKING:
-    case EFST_WARMER:
-    case EFST_MOONLIT_SERENADE:
-    case EFST_ANALYZE:
-    case EFST_GN_CARTBOOST:
-    case EFST_THORNS_TRAP:
-    case EFST_BLOOD_SUCKER:
-    case EFST_AB_SECRAMENT:
-    case EFST_ASSUMPTIO2:
-    case EFST_STOMACHACHE:
-    case EFST_SAVAGE_STEAK:
-    case EFST_COCKTAIL_WARG_BLOOD:
-    case EFST_MINOR_BBQ:
-    case EFST_SIROMA_ICE_TEA:
-    case EFST_DROCERA_HERB_STEAMED:
-    case EFST_PUTTI_TAILS_NOODLES:
-    case EFST_EQUIPED_FLOOR:
-    case EFST_PAIN_KILLER:
-    case EFST_LIGHT_OF_REGENE:
-    case EFST_OVERED_BOOST:
-    case EFST_STYLE_CHANGE:
-    case EFST_MAGMA_FLOW:
-    case EFST_GRANITIC_ARMOR:
-    case EFST_PYROCLASTIC:
-    case EFST_VOLCANIC_ASH:
-    case EFST_MAGIC_CANDY:
-    case EFST_ALL_RIDING:
-    case EFST_OVERLAPEXPUP:
-    case EFST_EQUIPPED_DIVINE_ARMOR:
-    case EFST_EQUIPPED_HOLY_ARMOR:
-    case EFST_M_LIFEPOTION:
-    case EFST_NPC_HALLUCINATIONWALK:
-    case EFST_SOULSHADOW:
-    case EFST_SOULFAIRY:
-    case EFST_SOULFALCON:
-    case EFST_SOULGOLEM:
-    case EFST_ASSUMPTIO_BUFF:
-      std::sprintf(message, g_emptyText);
-      break;
-    case EFST_MARSHOFABYSS:
-      if (aid == g_session.m_aid) {
-        this->scene->player->LaunchEffect(EF_SPR_MASH, vector3d{0.0f, 0.0f, 0.0f}, 0.0f);
-      }
-      std::printf(message, g_emptyText);
-      break;
-    case EFST_DA_ILLUSION:
-      if (aid == g_session.m_aid) {
-        g_session.guildLeader = 1;
-      }
-      std::sprintf(message, g_emptyText);
-      break;
-    case EFST_FOOD_STR:
-    case EFST_FOOD_STR_CASH:
-      std::sprintf(message, LookupMessage(MSI_ENST_STR));
-      break;
-    case EFST_FOOD_AGI:
-    case EFST_FOOD_AGI_CASH:
-      std::sprintf(message, LookupMessage(MSI_ENST_AGI));
-      break;
-    case EFST_FOOD_VIT:
-    case EFST_FOOD_VIT_CASH:
-      std::sprintf(message, LookupMessage(MSI_ENST_VIT));
-      break;
-    case EFST_FOOD_DEX:
-    case EFST_FOOD_DEX_CASH:
-      std::sprintf(message, LookupMessage(MSI_ENST_DEX));
-      break;
-    case EFST_FOOD_INT:
-    case EFST_FOOD_INT_CASH:
-      std::sprintf(message, LookupMessage(MSI_ENST_INT));
-      break;
-    case EFST_FOOD_LUK:
-    case EFST_FOOD_LUK_CASH:
-      std::sprintf(message, LookupMessage(MSI_ENST_LUK));
-      break;
-    case EFST_FOOD_BASICAVOIDANCE:
-      std::sprintf(message, LookupMessage(MSI_ENST_AVOIDANCE));
-      break;
-    case EFST_FOOD_BASICHIT:
-      std::sprintf(message, LookupMessage(MSI_ENST_HIT));
-      break;
-    case EFST_FOOD_CRITICALSUCCESSVALUE:
-      std::sprintf(message, LookupMessage(MSI_ENST_CRITICALSUCCESSVALUE));
-      break;
-    case EFST_CASH_PLUSEXP:
-    {
-      const int minutes = remaining / kMsPerMinute;
-      if (minutes > 0) {
-        const std::string text = FormatOwnedString(LookupMessage(MSI_PLUSEXP_VALUE), minutes, value1);
-        std::strcpy(message, text.c_str());
-      } else {
-        message[0] = '\0';
-      }
-      break;
-    }
-    case EFST_CASH_DEATHPENALTY:
-      std::sprintf(message, LookupMessage(MSI_DDEATHPENALTY));
-      break;
-    case EFST_CASH_RECEIVEITEM:
-    {
-      const int minutes = remaining / kMsPerMinute;
-      if (minutes > 0) {
-        const int hours = minutes / 60;
-        if (hours > 0) {
-          const std::string text = FormatOwnedString(LookupMessage(MSI_RECEIVEITEM_VALUE_1), hours, minutes % 60, value1);
+        break;
+      case EFST_DANCE_WITH_WUG:
+        if (aid == g_session.m_aid) {
+          CPlayer* player = this->scene->player;
+          player->SendMsg(nullptr, AM_DELETE_EFFECT, EF_CIRCLEPOWER4, 0, 0, 0, 0, 0);
+          player->LaunchEffect(EF_CIRCLEPOWER4, vector3d{0.0f, 0.0f, 0.0f}, 0.0f);
+          std::sprintf(message, "");
+        }
+        break;
+      case EFST_LERADS_DEW:
+        if (aid == g_session.m_aid) {
+          CPlayer* player = this->scene->player;
+          player->SendMsg(nullptr, AM_DELETE_EFFECT, EF_CIRCLEPOWER5, 0, 0, 0, 0, 0);
+          player->LaunchEffect(EF_CIRCLEPOWER5, vector3d{0.0f, 0.0f, 0.0f}, 0.0f);
+          std::sprintf(message, "");
+        }
+        break;
+      case EFST_DEEP_SLEEP:
+        if (aid == g_session.m_aid) {
+          this->scene->player->SendMsg(nullptr, AM_MAKE_SLEEP_EFFECT, 0, 0, 0, 0, 0, 0);
+          std::sprintf(message, "");
+        }
+        break;
+      case EFST_NETHERWORLD:
+        if (aid == g_session.m_aid) {
+          this->scene->player->SendMsg(nullptr, AM_DELETE_EFFECT, EF_NPC_STOP, 0, 0, 0, 0, 0);
+          std::sprintf(message, "");
+        }
+        break;
+      case EFST_WUGDASH:
+        if (aid == g_session.m_aid) {
+          this->scene->player->LaunchEffect(EF_BUNSINJYUTSU2, vector3d{0.0f, 0.0f, 0.0f}, 0.0f);
+          std::sprintf(message, "");
+        }
+        break;
+      case EFST_IMPOSITIO:
+        std::sprintf(message, LookupMessage(MSI_INC_ATTACKDAMAGE_ABILITYPOWER));
+        break;
+      case EFST_SUFFRAGIUM:
+        std::sprintf(message, LookupMessage(MSI_FASTPREDELAY));
+        break;
+      case EFST_ENCHANTPOISON:
+        std::sprintf(message, LookupMessage(MSI_WEAPONPROPERTYPOISON));
+        break;
+      case EFST_ASPERSIO:
+      case EFST_WEAPONPROPERTY:
+        std::sprintf(message, LookupMessage(MSI_WEAPONPROPERTYSAINT));
+        break;
+      case EFST_BENEDICTIO:
+        std::sprintf(message, LookupMessage(MSI_ARMORPROPERTYSAINT));
+        break;
+      case EFST_KYRIE:
+        std::sprintf(message, LookupMessage(MSI_BARRIOR));
+        break;
+      case EFST_WEAPONPERFECT:
+        std::sprintf(message, LookupMessage(MSI_PERFECTDAMAGE));
+        break;
+      case EFST_OVERTHRUST:
+      case EFST_OVERTHRUSTMAX:
+        std::sprintf(message, LookupMessage(MSI_INCWEAPONATTACK));
+        break;
+      case EFST_MAXIMIZE:
+        std::sprintf(message, LookupMessage(MSI_MAXIMIZE));
+        break;
+      case EFST_INC_AGI:
+      case EFST_MOVHASTE_POTION:
+      case EFST_MOVHASTE_INFINITY:
+        std::sprintf(message, LookupMessage(MSI_SPEEDUP));
+        break;
+      case EFST_DEC_AGI:
+        std::sprintf(message, LookupMessage(MSI_SPEEDDOWN));
+        break;
+      case EFST_POISONREACT:
+        std::sprintf(message, LookupMessage(MSI_ENST_POISONREACT));
+        break;
+      case EFST_QUAGMIRE:
+        std::sprintf(message, LookupMessage(MSI_ENST_QUAGMIRE));
+        break;
+      case EFST_ANGELUS:
+        std::sprintf(message, LookupMessage(MSI_ENST_ANGELUS2));
+        break;
+      case EFST_BLESSING:
+        std::sprintf(message, LookupMessage(MSI_ENST_BLESSING2));
+        break;
+      case EFST_SLOWPOISON:
+        std::sprintf(message, LookupMessage(MSI_ENST_SLOWPOISON));
+        break;
+      case EFST_MAGNIFICAT:
+        std::sprintf(message, LookupMessage(MSI_ENST_MAGNIFICAT));
+        break;
+      case EFST_GLORIA:
+        std::sprintf(message, LookupMessage(MSI_ENST_GLORIA));
+        break;
+      case EFST_LEXAETERNA:
+        std::sprintf(message, LookupMessage(MSI_ENST_LEXAETERNA));
+        break;
+      case EFST_ADRENALINE:
+      case EFST_ADRENALINE2:
+        std::sprintf(message, LookupMessage(MSI_ENST_ADRENALINE));
+        break;
+      case EFST_TRICKDEAD:
+        std::sprintf(message, "");
+        if (aid == g_session.m_aid) {
+          this->scene->player->SetAction(SPRITE_ACTION_DEAD, 4, MT_ONETIME);
+          this->scene->player->render.isMotionFreezed = true;
+        }
+        break;
+      case EFST_SHOUT:
+        std::sprintf(message, LookupMessage(MSI_ENST_SHOUT2));
+        break;
+      case EFST_ENERGYCOAT:
+        std::sprintf(message, LookupMessage(MSI_ENST_ENERGYCOAT));
+        break;
+      case EFST_BROKENARMOR:
+        std::sprintf(message, LookupMessage(MSI_ENST_BROKENAMOR));
+        break;
+      case EFST_BROKENWEAPON:
+        std::sprintf(message, LookupMessage(MSI_ENST_BROKENWEAPON));
+        break;
+      case EFST_CHASEWALK2:
+        if (aid == g_session.m_aid) {
+          g_soundMgr->PlayWave("lava_golem_move.wav", 0.0f, 0.0f, 0.0f, 250, 40, 1.0f, 0);
+        }
+        std::sprintf(message, "");
+        break;
+      case EFST_PROVOKE:
+      case EFST_ENDURE:
+      case EFST_CONCENTRATION:
+      case EFST_HIDING:
+      case EFST_CLOAKING:
+      case EFST_CRUCIS:
+      case EFST_RIDING:
+      case EFST_FALCON:
+      case EFST_ILLUSION:
+      case EFST_PROTECTWEAPON:
+      case EFST_PROTECTSHIELD:
+      case EFST_PROTECTARMOR:
+      case EFST_PROTECTHELM:
+      case EFST_PROVIDENCE:
+      case EFST_EXPLOSIONSPIRITS:
+      case EFST_STEELBODY:
+      case EFST_STOP:
+      case EFST_PROPERTYUNDEAD:
+      case EFST_POWERUP:
+      case EFST_AURABLADE:
+      case EFST_PARRYING:
+      case EFST_LKCONCENTRATION:
+      case EFST_BERSERK:
+      case EFST_ASSUMPTIO:
+      case EFST_GROUNDMAGIC:
+      case EFST_MAGICPOWER:
+      case EFST_EDP:
+      case EFST_TRUESIGHT:
+      case EFST_WINDWALK:
+      case EFST_MELTDOWN:
+      case EFST_CARTBOOST:
+      case EFST_SWORDREJECT:
+      case EFST_MARIONETTE_MASTER:
+      case EFST_MARIONETTE:
+      case EFST_MOON:
+      case EFST_BLOODING:
+      case EFST_JOINTBEAT:
+      case EFST_PROTECTEXP:
+      case EFST_AUTOBERSERK:
+      case EFST_RUN:
+      case EFST_TING:
+      case EFST_STORMKICK_ON:
+      case EFST_DOWNKICK_ON:
+      case EFST_TURNKICK_ON:
+      case EFST_COUNTER_ON:
+      case EFST_DODGE_ON:
+      case EFST_STRUP:
+      case EFST_SOULLINK:
+      case EFST_PLUSATTACKPOWER:
+      case EFST_PLUSMAGICPOWER:
+      case EFST_DEVIL1:
+      case EFST_KAITE:
+      case EFST_KAIZEL:
+      case EFST_KAAHI:
+      case EFST_KAUPE:
+      case EFST_SMA_READY:
+      case EFST_SKE:
+      case EFST_SG_SUN_WARM:
+      case EFST_SG_MOON_WARM:
+      case EFST_SG_STAR_WARM:
+      case EFST_SUN_COMFORT:
+      case EFST_MOON_COMFORT:
+      case EFST_STAR_COMFORT:
+      case EFST_PRESERVE:
+      case EFST_CLAIRVOYANCE:
+      case EFST_DOUBLECASTING:
+      case EFST_TAROTCARD:
+      case EFST_CR_SHRINK:
+      case EFST_WZ_SIGHTBLASTER:
+      case EFST_DC_WINKCHARM:
+      case EFST_RG_CCONFINE_M:
+      case EFST_RG_CCONFINE_S:
+      case EFST_GS_MADNESSCANCEL:
+      case EFST_GS_GATLINGFEVER:
+      case EFST_EARTHSCROLL:
+      case EFST_NJ_UTSUSEMI:
+      case EFST_NJ_BUNSINJYUTSU:
+      case EFST_NJ_NEN:
+      case EFST_GS_ADJUSTMENT:
+      case EFST_GS_ACCURACY:
+      case EFST_NJ_SUITON:
+      case EFST_PET:
+      case EFST_MENTAL:
+      case EFST_EXPMEMORY:
+      case EFST_PERFORMANCE:
+      case EFST_GAIN:
+      case EFST_GRIFFON:
+      case EFST_DRIFT:
+      case EFST_WALLSHIFT:
+      case EFST_REINCARNATION:
+      case EFST_PATTACK:
+      case EFST_PSPEED:
+      case EFST_PDEFENSE:
+      case EFST_PCRITICAL:
+      case EFST_RANKING:
+      case EFST_PTRIPLE:
+      case EFST_DENERGY:
+      case EFST_WAVE1:
+      case EFST_WAVE2:
+      case EFST_WAVE3:
+      case EFST_WAVE4:
+      case EFST_DAURA:
+      case EFST_DFREEZER:
+      case EFST_DPUNISH:
+      case EFST_DBARRIER:
+      case EFST_DWARNING:
+      case EFST_DGAUGE:
+      case EFST_DACCEL:
+      case EFST_DBLOCK:
+      case EFST_DA_ENERGY:
+      case EFST_DA_FIRSTSLOT:
+      case EFST_DA_HEADDEF:
+      case EFST_DA_SPACE:
+      case EFST_DA_TRANSFORM:
+      case EFST_DA_ITEMREBUILD:
+      case EFST_DA_DARKPOWER:
+      case EFST_DA_EARPLUG:
+      case EFST_DA_CONTRACT:
+      case EFST_DA_BLACK:
+      case EFST_DA_MAGICCART:
+      case EFST_CRYSTAL:
+      case EFST_DA_REBUILD:
+      case EFST_DA_EDARKNESS:
+      case EFST_DA_EGUARDIAN:
+      case EFST_DA_TIMEOUT:
+      case EFST_SLOWCAST:
+      case EFST_CRITICALWOUND:
+      case EFST_MOVHASTE_HORSE:
+      case EFST_PROTECT_DEF:
+      case EFST_PROTECT_MDEF:
+      case EFST_HEALPLUS:
+      case EFST_S_LIFEPOTION:
+      case EFST_L_LIFEPOTION:
+      case EFST_CRITICALPERCENT:
+      case EFST_PLUSAVOIDVALUE:
+      case EFST_ATKER_ASPD:
+      case EFST_TARGET_ASPD:
+      case EFST_ATKER_MOVESPEED:
+      case EFST_ATKER_BLOOD:
+      case EFST_TARGET_BLOOD:
+      case EFST_ARMOR_PROPERTY:
+      case EFST_PARTYFLEE:
+      case EFST_ANGEL_PROTECT:
+      case EFST_ENCHANTBLADE:
+      case EFST_REFRESH:
+      case EFST_GIANTGROWTH:
+      case EFST_STONEHARDSKIN:
+      case EFST_VITALITYACTIVATION:
+      case EFST_FIGHTINGSPIRIT:
+      case EFST_ABUNDANCE:
+      case EFST_VENOMIMPRESS:
+      case EFST_ORATIO:
+      case EFST_CLOAKINGEXCEED:
+      case EFST_HALLUCINATIONWALK:
+      case EFST_RENOVATIO:
+      case EFST_WEAPONBLOCKING:
+      case EFST_POISONINGWEAPON:
+      case EFST_TOXIN:
+      case EFST_PARALYSE:
+      case EFST_VENOMBLEED:
+      case EFST_MAGICMUSHROOM:
+      case EFST_DEATHHURT:
+      case EFST_PYREXIA:
+      case EFST_OBLIVIONCURSE:
+      case EFST_LEECHESEND:
+      case EFST_DUPLELIGHT:
+      case EFST_FROSTMISTY:
+      case EFST_FEARBREEZE:
+      case EFST_ELECTRICSHOCKER:
+      case EFST_RECOGNIZEDSPELL:
+      case EFST_WUGRIDER:
+      case EFST_CAMOUFLAGE:
+      case EFST_ACCELERATION:
+      case EFST_HOVERING:
+      case EFST_SHAPESHIFT:
+      case EFST_INFRAREDSCAN:
+      case EFST_NEUTRALBARRIER:
+      case EFST_STEALTHFIELD:
+      case EFST_MANU_ATK:
+      case EFST_MANU_DEF:
+      case EFST_SPL_ATK:
+      case EFST_SPL_DEF:
+      case EFST_REPRODUCE:
+      case EFST_MANU_MATK:
+      case EFST_SPL_MATK:
+      case EFST_STR_SCROLL:
+      case EFST_INT_SCROLL:
+      case EFST_LG_REFLECTDAMAGE:
+      case EFST_AUTOSHADOWSPELL:
+      case EFST_SHADOWFORM:
+      case EFST_SHIELDSPELL_DEF:
+      case EFST_SHIELDSPELL_MDEF:
+      case EFST_SHIELDSPELL_REF:
+      case EFST_BODYPAINT:
+      case EFST_ADORAMUS:
+      case EFST_PRESTIGE:
+      case EFST_INVISIBILITY:
+      case EFST_DEADLYINFECT:
+      case EFST_BANDING:
+      case EFST_INSPIRATION:
+      case EFST_ENERVATION:
+      case EFST_GROOMY:
+      case EFST_RAISINGDRAGON:
+      case EFST_IGNORANCE:
+      case EFST_LAZINESS:
+      case EFST_LIGHTNINGWALK:
+      case EFST_ACARAJE:
+      case EFST_UNLUCKY:
+      case EFST_CURSEDCIRCLE_ATKER:
+      case EFST_CURSEDCIRCLE_TARGET:
+      case EFST_WEAKNESS:
+      case EFST_CRESCENTELBOW:
+      case EFST_STRIPACCESSARY:
+      case EFST_MANHOLE:
+      case EFST_POPECOOKIE:
+      case EFST_GENTLETOUCH_ENERGYGAIN:
+      case EFST_GENTLETOUCH_CHANGE:
+      case EFST_GENTLETOUCH_REVITALIZE:
+      case EFST_SWING:
+      case EFST_SYMPHONY_LOVE:
+      case EFST_SIRCLEOFNATURE:
+      case EFST_COLD:
+      case EFST_GLOOMYDAY:
+      case EFST_CLOUD_KILL:
+      case EFST_RUSH_WINDMILL:
+      case EFST_ECHOSONG:
+      case EFST_HARMONIZE:
+      case EFST_STRIKING:
+      case EFST_WARMER:
+      case EFST_MOONLIT_SERENADE:
+      case EFST_ANALYZE:
+      case EFST_GN_CARTBOOST:
+      case EFST_THORNS_TRAP:
+      case EFST_BLOOD_SUCKER:
+      case EFST_AB_SECRAMENT:
+      case EFST_ASSUMPTIO2:
+      case EFST_STOMACHACHE:
+      case EFST_SAVAGE_STEAK:
+      case EFST_COCKTAIL_WARG_BLOOD:
+      case EFST_MINOR_BBQ:
+      case EFST_SIROMA_ICE_TEA:
+      case EFST_DROCERA_HERB_STEAMED:
+      case EFST_PUTTI_TAILS_NOODLES:
+      case EFST_EQUIPED_FLOOR:
+      case EFST_PAIN_KILLER:
+      case EFST_LIGHT_OF_REGENE:
+      case EFST_OVERED_BOOST:
+      case EFST_STYLE_CHANGE:
+      case EFST_MAGMA_FLOW:
+      case EFST_GRANITIC_ARMOR:
+      case EFST_PYROCLASTIC:
+      case EFST_VOLCANIC_ASH:
+      case EFST_MAGIC_CANDY:
+      case EFST_ALL_RIDING:
+      case EFST_OVERLAPEXPUP:
+      case EFST_EQUIPPED_DIVINE_ARMOR:
+      case EFST_EQUIPPED_HOLY_ARMOR:
+      case EFST_M_LIFEPOTION:
+      case EFST_NPC_HALLUCINATIONWALK:
+      case EFST_SOULSHADOW:
+      case EFST_SOULFAIRY:
+      case EFST_SOULFALCON:
+      case EFST_SOULGOLEM:
+      case EFST_ASSUMPTIO_BUFF:
+        std::sprintf(message, "");
+        break;
+      case EFST_MARSHOFABYSS:
+        if (aid == g_session.m_aid) {
+          this->scene->player->LaunchEffect(EF_SPR_MASH, vector3d{0.0f, 0.0f, 0.0f}, 0.0f);
+        }
+        std::printf(message, "");
+        break;
+      case EFST_DA_ILLUSION:
+        if (aid == g_session.m_aid) {
+          g_session.guildLeader = 1;
+        }
+        std::sprintf(message, "");
+        break;
+      case EFST_FOOD_STR:
+      case EFST_FOOD_STR_CASH:
+        std::sprintf(message, LookupMessage(MSI_ENST_STR));
+        break;
+      case EFST_FOOD_AGI:
+      case EFST_FOOD_AGI_CASH:
+        std::sprintf(message, LookupMessage(MSI_ENST_AGI));
+        break;
+      case EFST_FOOD_VIT:
+      case EFST_FOOD_VIT_CASH:
+        std::sprintf(message, LookupMessage(MSI_ENST_VIT));
+        break;
+      case EFST_FOOD_DEX:
+      case EFST_FOOD_DEX_CASH:
+        std::sprintf(message, LookupMessage(MSI_ENST_DEX));
+        break;
+      case EFST_FOOD_INT:
+      case EFST_FOOD_INT_CASH:
+        std::sprintf(message, LookupMessage(MSI_ENST_INT));
+        break;
+      case EFST_FOOD_LUK:
+      case EFST_FOOD_LUK_CASH:
+        std::sprintf(message, LookupMessage(MSI_ENST_LUK));
+        break;
+      case EFST_FOOD_BASICAVOIDANCE:
+        std::sprintf(message, LookupMessage(MSI_ENST_AVOIDANCE));
+        break;
+      case EFST_FOOD_BASICHIT:
+        std::sprintf(message, LookupMessage(MSI_ENST_HIT));
+        break;
+      case EFST_FOOD_CRITICALSUCCESSVALUE:
+        std::sprintf(message, LookupMessage(MSI_ENST_CRITICALSUCCESSVALUE));
+        break;
+      case EFST_CASH_PLUSEXP:
+      {
+        const int minutes = remaining / kMsPerMinute;
+        if (minutes > 0) {
+          const std::string text = FormatOwnedString(LookupMessage(MSI_PLUSEXP_VALUE), minutes, value1);
           std::strcpy(message, text.c_str());
         } else {
-          const std::string text = FormatOwnedString(LookupMessage(MSI_RECEIVEITEM_VALUE), minutes, value1);
-          std::strcpy(message, text.c_str());
+          message[0] = '\0';
         }
-      } else {
-        message[0] = '\0';
+        break;
       }
-      break;
-    }
-    case EFST_CASH_BOSS_ALARM:
+      case EFST_CASH_DEATHPENALTY:
+        std::sprintf(message, LookupMessage(MSI_DDEATHPENALTY));
+        break;
+      case EFST_CASH_RECEIVEITEM:
+      {
+        const int minutes = remaining / kMsPerMinute;
+        if (minutes > 0) {
+          const int hours = minutes / 60;
+          if (hours > 0) {
+            const std::string text = FormatOwnedString(LookupMessage(MSI_RECEIVEITEM_VALUE_1), hours, minutes % 60, value1);
+            std::strcpy(message, text.c_str());
+          } else {
+            const std::string text = FormatOwnedString(LookupMessage(MSI_RECEIVEITEM_VALUE), minutes, value1);
+            std::strcpy(message, text.c_str());
+          }
+        } else {
+          message[0] = '\0';
+        }
+        break;
+      }
+      case EFST_CASH_BOSS_ALARM:
+        if (aid == g_session.m_aid) {
+          this->bossAlarmAndCopyNameFlags[0] = 1;
+        }
+        std::sprintf(message, LookupMessage(MSI_BOSS_ALARM));
+        break;
+      case EFST_CASH_PLUSONLYJOBEXP:
+      {
+        const int minutes = remaining / kMsPerMinute;
+        if (minutes > 0) {
+          const std::string text = FormatOwnedString(LookupMessage(MSI_JOBPLUSEXP_VALUE), minutes, value1);
+          std::strcpy(message, text.c_str());
+        } else {
+          message[0] = '\0';
+        }
+        break;
+      }
+      case EFST_REWARD_PLUSONLYJOBEXP:
+      {
+        const std::string text = FormatOwnedString(LookupMessage(MSI_PLUSONLYJOBEXP2), value2, value1 / 100.0 + 1.0);
+        std::sprintf(message, text.c_str());
+        break;
+      }
+      case EFST_MONSTER_TRANSFORM:
+      case EFST_KYOUGAKU:
+      case EFST_ACTIVE_MONSTER_TRANSFORM:
+        if (aid == g_session.m_aid) {
+          this->scene->player->SendMsg(nullptr, AM_STATUS_CHANGE, type, on, value1, 0, 0, 0);
+          this->RefreshStatusStateEffect(aid);
+        }
+        return;
+      case EFST_ON_PUSH_CART:
+        if (aid == g_session.m_aid) {
+          g_session.SetReplayPacketMode(value1);
+        }
+        break;
+      case EFST_FLOWER_LEAF:
+        if (aid == g_session.m_aid) {
+          this->scene->player->SendMsg(nullptr, AM_STATUS_CHANGE, EFST_FLOWER_LEAF, on, value1, 0, 0, 0);
+          this->RefreshStatusStateEffect(aid);
+        }
+        return;
+      case EFST_RAY_OF_PROTECTION:
+        if (aid == g_session.m_aid) {
+          this->scene->player->SendMsg(nullptr, AM_STATUS_CHANGE, EFST_RAY_OF_PROTECTION, on, value1, 0, 0, 0);
+          this->RefreshStatusStateEffect(aid);
+        }
+        break;
+      case EFST_HANDICAPSTATE_ICEEXPLO:
+        if (aid == g_session.m_aid) {
+          this->scene->player->SendMsg(nullptr, AM_STATUS_CHANGE, EFST_HANDICAPSTATE_ICEEXPLO, on, value1, 0, 0, 0);
+          this->RefreshStatusStateEffect(aid);
+        }
+        break;
+      case EFST_SUHIDE:
+        if (aid == g_session.m_aid) {
+          this->scene->player->SetState(ST_SU_HIDE, 1);
+          this->scene->player->render.isMotionFreezed = true;
+        }
+        break;
+      case EFST_SU_STOOP:
+        if (aid == g_session.m_aid) {
+          this->scene->GetGameActorByAID(aid);
+          this->scene->player->SetState(ST_SU_STOOP, 1);
+        }
+        break;
+      case EFST_OVERHEAT:
+        g_session.nameValidationTick = timeGetTime();
+        g_session.minimumNameLength = value2 == 0 ? value1 : 0;
+        if (value1 == 0) {
+          for (std::vector<ActiveSkillEffect>::iterator it = g_activeSkillEffects.begin(); it != g_activeSkillEffects.end();) {
+            if (it->id == EFST_OVERHEAT) {
+              g_activeSkillEffects.erase(it);
+              it = g_activeSkillEffects.begin();
+            } else {
+              ++it;
+            }
+          }
+        }
+        break;
+      case EFST_ALL_STAT_DOWN:
+        color = 0xFF;
+        std::sprintf(message, LookupMessage(MSI_NPC_ALL_STAT_DOWN));
+        break;
+      case EFST_SOULCURSE:
+        g_effectMgr->Spawn(aid, EF_QSCARABA_VISUAL, vector3d{0.0f, 0.0f, 0.0f}, 0, -1, 0, 0);
+        g_soundMgr->PlayWave("effect\\s포이즌버스터.wav", 0.0f, 0.0f, 0.0f, 250, 40, 1.0f, 0);
+        break;
+      case EFST_MADOGEAR_TYPE:
+      {
+        CGameActor* actor;
+        if (aid == g_session.m_aid) {
+          actor = this->scene->player;
+        } else {
+          actor = this->scene->GetGameActorByAID(aid);
+        }
+        if (!actor) {
+          break;
+        }
+
+        if (value1 == MADOGEAR_TYPE_ARMOR) {
+          actor->SetMadogearType(MADOGEAR_TYPE_ARMOR);
+          if (aid == g_session.m_aid) {
+            g_session.madogearType = MADOGEAR_TYPE_ARMOR;
+          }
+        } else {
+          actor->SetMadogearType(MADOGEAR_TYPE_GEAR);
+          if (aid == g_session.m_aid) {
+            g_session.madogearType = MADOGEAR_TYPE_GEAR;
+          }
+        }
+        actor->SendMsg(nullptr, AM_MAKE_CHICKEN, 0, 0, 0, 0, 0, 0);
+        break;
+      }
+      case EFST_SPELLFIST:
+      {
+        CRenderObject* actor = this->scene->GetGameActorByAidIncludeMe(aid);
+        if (!actor) {
+          break;
+        }
+
+        const int element = value3 & 0xFF;
+        if (element == MG_FIREBOLT) {
+          g_effectMgr->Spawn(actor->render.accountId, EF_NEW_SPELLFIST_FIRE, vector3d{0.0f, 0.0f, 0.0f}, 0, -1, 0, 0);
+          g_effectMgr->Spawn(actor->render.accountId, EF_NEW_SPELLFIST_FIRE_BOTTOM, vector3d{0.0f, 0.0f, 0.0f}, 0, -1, 0, 0);
+        } else if (element == MG_LIGHTNINGBOLT) {
+          g_effectMgr->Spawn(actor->render.accountId, EF_NEW_SPELLFIST_WIND, vector3d{0.0f, 0.0f, 0.0f}, 0, -1, 0, 0);
+        } else if (element == MG_COLDBOLT) {
+          g_effectMgr->Spawn(actor->render.accountId, EF_NEW_SPELLFIST_WATER, vector3d{0.0f, 0.0f, 0.0f}, 0, -1, 0, 0);
+          g_effectMgr->Spawn(actor->render.accountId, EF_NEW_SPELLFIST_WATER_BOTTOM, vector3d{0.0f, 0.0f, 0.0f}, 0, -1, 0, 0);
+        }
+        break;
+      }
+      case EFST_POWERFUL_FAITH:
+        _snprintf_s(message, 256, LookupMessage(MSI_IQ_POWERFUL_FAITH_ON));
+        break;
+      case EFST_FIRM_FAITH:
+        _snprintf_s(message, 256, LookupMessage(MSI_IQ_FIRM_FAITH_ON));
+        break;
+      case EFST_SINCERE_FAITH:
+        _snprintf_s(message, 256, LookupMessage(MSI_IQ_SINCERE_FAITH_ON));
+        break;
+      case EFST_BENEDICTUM:
+        _snprintf_s(message, 256, LookupMessage(MSI_CD_BENEDICTUM_ON));
+        break;
+      case EFST_RELIGIO:
+        _snprintf_s(message, 256, LookupMessage(MSI_CD_RELIGIO_ON));
+        break;
+      case EFST_COMPETENTIA:
+        _snprintf_s(message, 256, LookupMessage(MSI_CD_COMPETENTIA_ON));
+        break;
+      case EFST_PRE_ACIES:
+        _snprintf_s(message, 256, LookupMessage(MSI_CD_PRESENS_ACIES_ON));
+        break;
+      case EFST_A_TELUM:
+        _snprintf_s(message, 256, LookupMessage(MSI_CD_ARGUTUS_TELUM_ON));
+        break;
+      case EFST_A_VITA:
+        _snprintf_s(message, 256, LookupMessage(MSI_CD_ARGUTUS_VITA_ON));
+        break;
+      case EFST_ULTIMATE_S:
+        _snprintf_s(message, 256, LookupMessage(MSI_IG_ULTIMATE_SACRIFICE_ON));
+        break;
+      case EFST_CLIMAX:
+        _snprintf_s(message, 256, LookupMessage(MSI_AG_CLIMAX_ON));
+        break;
+      case EFST_POTENT_VENOM:
+        _snprintf_s(message, 256, LookupMessage(MSI_SHC_POTENT_VENOM_ON));
+        break;
+      case EFST_PROTECTSHADOWEQUIP:
+        _snprintf_s(message, 256, LookupMessage(MSI_BO_ADVANCE_PROTECTION_ON));
+        break;
+      case EFST_RESEARCHREPORT:
+        _snprintf_s(message, 256, LookupMessage(MSI_BO_RESEARCHREPORT_ON));
+        break;
+      case EFST_BO_HELL_DUSTY:
+        _snprintf_s(message, 256, LookupMessage(MSI_BO_HELLTREE_ON));
+        break;
+      case EFST_D_MACHINE:
+        StringFormat(message, 256, static_cast<std::size_t>(-1), "%s", LookupMessage(MSI_MT_D_MACHINE_ON));
+        break;
+      case EFST_A_MACHINE:
+        StringFormat(message, 256, static_cast<std::size_t>(-1), "%s", LookupMessage(MSI_MT_A_MACHINE_ON));
+        break;
+      case EFST_MUSICAL_INTERLUDE:
+        StringFormat(message, 256, static_cast<std::size_t>(-1), "%s", LookupMessage(MSI_TR_MUSICAL_INTERLUDE_ON));
+        break;
+      case EFST_WINDSIGN:
+        color = 0xFF;
+        StringFormat(message, 256, static_cast<std::size_t>(-1), "%s", LookupMessage(MSI_WH_WIND_SIGN_ON));
+        break;
+      case EFST_ABYSS_SLAYER:
+        StringFormat(message, 256, static_cast<std::size_t>(-1), "%s", LookupMessage(MSI_ABC_ABYSS_SLAYER_ON));
+        break;
+      case EFST_SPELL_ENCHANTING:
+        StringFormat(message, 256, static_cast<std::size_t>(-1), "%s", LookupMessage(MSI_EM_SPELL_ENCHANTING_ON));
+        break;
+      default:
+        if (CSkillActionMgr::GetInstance()->HasEfstAction(type) != true) {
+          this->RefreshStatusStateEffect(aid);
+          return;
+        }
+        {
+          const EfstActionMessage action = CSkillActionMgr::GetInstance()->GetEfstBeginMessage(type);
+          if (action.text) {
+            color = action.color;
+            StringFormat(message, 256, static_cast<std::size_t>(-1), "%s", action.text);
+          }
+        }
+        break;
+      }
+    } else {
       if (aid == g_session.m_aid) {
-        this->bossAlarmAndCopyNameFlags[0] = 1;
-      }
-      std::sprintf(message, LookupMessage(MSI_BOSS_ALARM));
-      break;
-    case EFST_CASH_PLUSONLYJOBEXP:
-    {
-      const int minutes = remaining / kMsPerMinute;
-      if (minutes > 0) {
-        const std::string text = FormatOwnedString(LookupMessage(MSI_JOBPLUSEXP_VALUE), minutes, value1);
-        std::strcpy(message, text.c_str());
-      } else {
-        message[0] = '\0';
-      }
-      break;
-    }
-    case EFST_REWARD_PLUSONLYJOBEXP:
-    {
-      const std::string text = FormatOwnedString(LookupMessage(MSI_PLUSONLYJOBEXP2), value2, value1 / 100.0 + 1.0);
-      std::sprintf(message, text.c_str());
-      break;
-    }
-    case EFST_MONSTER_TRANSFORM:
-    case EFST_KYOUGAKU:
-    case EFST_ACTIVE_MONSTER_TRANSFORM:
-      if (aid == g_session.m_aid) {
-        this->scene->player->SendMsg(nullptr, AM_STATUS_CHANGE, type, on, value1, 0, 0, 0);
-        this->RefreshStatusStateEffect(aid);
-      }
-      return;
-    case EFST_ON_PUSH_CART:
-      if (aid == g_session.m_aid) {
-        g_session.SetReplayPacketMode(value1);
-      }
-      break;
-    case EFST_FLOWER_LEAF:
-      if (aid == g_session.m_aid) {
-        this->scene->player->SendMsg(nullptr, AM_STATUS_CHANGE, EFST_FLOWER_LEAF, on, value1, 0, 0, 0);
-        this->RefreshStatusStateEffect(aid);
-      }
-      return;
-    case EFST_RAY_OF_PROTECTION:
-      if (aid == g_session.m_aid) {
-        this->scene->player->SendMsg(nullptr, AM_STATUS_CHANGE, EFST_RAY_OF_PROTECTION, on, value1, 0, 0, 0);
-        this->RefreshStatusStateEffect(aid);
-      }
-      break;
-    case EFST_HANDICAPSTATE_ICEEXPLO:
-      if (aid == g_session.m_aid) {
-        this->scene->player->SendMsg(nullptr, AM_STATUS_CHANGE, EFST_HANDICAPSTATE_ICEEXPLO, on, value1, 0, 0, 0);
-        this->RefreshStatusStateEffect(aid);
-      }
-      break;
-    case EFST_SUHIDE:
-      if (aid == g_session.m_aid) {
-        this->scene->player->SetState(ST_SU_HIDE, 1);
-        this->scene->player->render.isMotionFreezed = true;
-      }
-      break;
-    case EFST_SU_STOOP:
-      if (aid == g_session.m_aid) {
-        this->scene->GetGameActorByAID(aid);
-        this->scene->player->SetState(ST_SU_STOOP, 1);
-      }
-      break;
-    case EFST_OVERHEAT:
-      g_session.nameValidationTick = timeGetTime();
-      g_session.minimumNameLength = value2 == 0 ? value1 : 0;
-      if (value1 == 0) {
         for (std::vector<ActiveSkillEffect>::iterator it = g_activeSkillEffects.begin(); it != g_activeSkillEffects.end();) {
-          if (it->id == EFST_OVERHEAT) {
+          if (it->id == type && (it->id != EFST_HEAD_EQUIPMENT_EFFECT || it->value1 == value1)) {
             g_activeSkillEffects.erase(it);
             it = g_activeSkillEffects.begin();
           } else {
@@ -6762,764 +6899,622 @@ void CGameMode::ApplyStatusChange(
           }
         }
       }
-      break;
-    case EFST_ALL_STAT_DOWN:
-      color = 0xFF;
-      std::sprintf(message, LookupMessage(MSI_NPC_ALL_STAT_DOWN));
-      break;
-    case EFST_SOULCURSE:
-      g_effectMgr->Spawn(aid, EF_QSCARABA_VISUAL, vector3d{0.0f, 0.0f, 0.0f}, 0, -1, 0, 0);
-      g_soundMgr->PlayWave("effect\\s포이즌버스터.wav", 0.0f, 0.0f, 0.0f, 250, 40, 1.0f, 0);
-      break;
-    case EFST_MADOGEAR_TYPE:
-    {
-      CGameActor* actor;
-      if (aid == g_session.m_aid) {
-        actor = this->scene->player;
-      } else {
-        actor = this->scene->GetGameActorByAID(aid);
-      }
-      if (!actor) {
-        break;
-      }
 
-      if (value1 == MADOGEAR_TYPE_ARMOR) {
-        actor->SetMadogearType(MADOGEAR_TYPE_ARMOR);
-        if (aid == g_session.m_aid) {
-          g_session.madogearType = MADOGEAR_TYPE_ARMOR;
-        }
-      } else {
-        actor->SetMadogearType(MADOGEAR_TYPE_GEAR);
-        if (aid == g_session.m_aid) {
-          g_session.madogearType = MADOGEAR_TYPE_GEAR;
-        }
-      }
-      actor->SendMsg(nullptr, AM_MAKE_CHICKEN, 0, 0, 0, 0, 0, 0);
-      break;
-    }
-    case EFST_SPELLFIST:
-    {
-      CRenderObject* actor = this->scene->GetGameActorByAidIncludeMe(aid);
-      if (!actor) {
-        break;
-      }
-
-      const int element = value3 & 0xFF;
-      if (element == MG_FIREBOLT) {
-        g_effectMgr->Spawn(actor->render.accountId, EF_NEW_SPELLFIST_FIRE, vector3d{0.0f, 0.0f, 0.0f}, 0, -1, 0, 0);
-        g_effectMgr->Spawn(actor->render.accountId, EF_NEW_SPELLFIST_FIRE_BOTTOM, vector3d{0.0f, 0.0f, 0.0f}, 0, -1, 0, 0);
-      } else if (element == MG_LIGHTNINGBOLT) {
-        g_effectMgr->Spawn(actor->render.accountId, EF_NEW_SPELLFIST_WIND, vector3d{0.0f, 0.0f, 0.0f}, 0, -1, 0, 0);
-      } else if (element == MG_COLDBOLT) {
-        g_effectMgr->Spawn(actor->render.accountId, EF_NEW_SPELLFIST_WATER, vector3d{0.0f, 0.0f, 0.0f}, 0, -1, 0, 0);
-        g_effectMgr->Spawn(actor->render.accountId, EF_NEW_SPELLFIST_WATER_BOTTOM, vector3d{0.0f, 0.0f, 0.0f}, 0, -1, 0, 0);
-      }
-      break;
-    }
-    case EFST_POWERFUL_FAITH:
-      _snprintf_s(message, 256, LookupMessage(MSI_IQ_POWERFUL_FAITH_ON));
-      break;
-    case EFST_FIRM_FAITH:
-      _snprintf_s(message, 256, LookupMessage(MSI_IQ_FIRM_FAITH_ON));
-      break;
-    case EFST_SINCERE_FAITH:
-      _snprintf_s(message, 256, LookupMessage(MSI_IQ_SINCERE_FAITH_ON));
-      break;
-    case EFST_BENEDICTUM:
-      _snprintf_s(message, 256, LookupMessage(MSI_CD_BENEDICTUM_ON));
-      break;
-    case EFST_RELIGIO:
-      _snprintf_s(message, 256, LookupMessage(MSI_CD_RELIGIO_ON));
-      break;
-    case EFST_COMPETENTIA:
-      _snprintf_s(message, 256, LookupMessage(MSI_CD_COMPETENTIA_ON));
-      break;
-    case EFST_PRE_ACIES:
-      _snprintf_s(message, 256, LookupMessage(MSI_CD_PRESENS_ACIES_ON));
-      break;
-    case EFST_A_TELUM:
-      _snprintf_s(message, 256, LookupMessage(MSI_CD_ARGUTUS_TELUM_ON));
-      break;
-    case EFST_A_VITA:
-      _snprintf_s(message, 256, LookupMessage(MSI_CD_ARGUTUS_VITA_ON));
-      break;
-    case EFST_ULTIMATE_S:
-      _snprintf_s(message, 256, LookupMessage(MSI_IG_ULTIMATE_SACRIFICE_ON));
-      break;
-    case EFST_CLIMAX:
-      _snprintf_s(message, 256, LookupMessage(MSI_AG_CLIMAX_ON));
-      break;
-    case EFST_POTENT_VENOM:
-      _snprintf_s(message, 256, LookupMessage(MSI_SHC_POTENT_VENOM_ON));
-      break;
-    case EFST_PROTECTSHADOWEQUIP:
-      _snprintf_s(message, 256, LookupMessage(MSI_BO_ADVANCE_PROTECTION_ON));
-      break;
-    case EFST_RESEARCHREPORT:
-      _snprintf_s(message, 256, LookupMessage(MSI_BO_RESEARCHREPORT_ON));
-      break;
-    case EFST_BO_HELL_DUSTY:
-      _snprintf_s(message, 256, LookupMessage(MSI_BO_HELLTREE_ON));
-      break;
-    case EFST_D_MACHINE:
-      StringFormat(message, 256, static_cast<std::size_t>(-1), "%s", LookupMessage(MSI_MT_D_MACHINE_ON));
-      break;
-    case EFST_A_MACHINE:
-      StringFormat(message, 256, static_cast<std::size_t>(-1), "%s", LookupMessage(MSI_MT_A_MACHINE_ON));
-      break;
-    case EFST_MUSICAL_INTERLUDE:
-      StringFormat(message, 256, static_cast<std::size_t>(-1), "%s", LookupMessage(MSI_TR_MUSICAL_INTERLUDE_ON));
-      break;
-    case EFST_WINDSIGN:
       color = 0xFF;
-      StringFormat(message, 256, static_cast<std::size_t>(-1), "%s", LookupMessage(MSI_WH_WIND_SIGN_ON));
-      break;
-    case EFST_ABYSS_SLAYER:
-      StringFormat(message, 256, static_cast<std::size_t>(-1), "%s", LookupMessage(MSI_ABC_ABYSS_SLAYER_ON));
-      break;
-    case EFST_SPELL_ENCHANTING:
-      StringFormat(message, 256, static_cast<std::size_t>(-1), "%s", LookupMessage(MSI_EM_SPELL_ENCHANTING_ON));
-      break;
-    default:
-      if (CSkillActionMgr::GetInstance()->HasEfstAction(type) != true) {
+      switch (type) {
+      default:
         this->RefreshStatusStateEffect(aid);
         return;
-      }
-      {
-        const EfstActionMessage action = CSkillActionMgr::GetInstance()->GetEfstBeginMessage(type);
-        if (action.text) {
-          color = action.color;
-          StringFormat(message, 256, static_cast<std::size_t>(-1), "%s", action.text);
+      case EFST_TWOHANDQUICKEN:
+      case EFST_ATTHASTE_POTION1:
+      case EFST_ATTHASTE_POTION2:
+      case EFST_ATTHASTE_POTION3:
+      case EFST_SPEARQUICKEN:
+      case EFST_ONEHANDQUICKEN:
+        std::sprintf(message, LookupMessage(MSI_DECATTACKSPEED));
+        break;
+      case EFST_IMPOSITIO:
+        std::sprintf(message, LookupMessage(MSI_DEC_ATTACKDAMAGE_ABILITYPOWER));
+        break;
+      case EFST_SUFFRAGIUM:
+        std::sprintf(message, LookupMessage(MSI_NORMALPREDELAY));
+        break;
+      case EFST_ENCHANTPOISON:
+      case EFST_ASPERSIO:
+      case EFST_WEAPONPROPERTY:
+        std::sprintf(message, LookupMessage(MSI_WEAPONPROPERTYORIGINAL));
+        break;
+      case EFST_BENEDICTIO:
+        std::sprintf(message, LookupMessage(MSI_ARMORPROPERTYORIGINAL));
+        break;
+      case EFST_KYRIE:
+        std::sprintf(message, LookupMessage(MSI_DISAPPEARBARRIOR));
+        break;
+      case EFST_WEAPONPERFECT:
+        std::sprintf(message, LookupMessage(MSI_DISAPPEARPERFECTDAMAGE));
+        break;
+      case EFST_OVERTHRUST:
+      case EFST_OVERTHRUSTMAX:
+        std::sprintf(message, LookupMessage(MSI_DECWEAPONATTACK));
+        break;
+      case EFST_MAXIMIZE:
+        std::sprintf(message, LookupMessage(MSI_DISAPPEARMAXIMIZE));
+        break;
+      case EFST_DEC_AGI:
+        std::sprintf(message, LookupMessage(MSI_SPEEDUP));
+        break;
+      case EFST_POISONREACT:
+        std::sprintf(message, LookupMessage(MSI_DSST_POISONREACT));
+        break;
+      case EFST_QUAGMIRE:
+        std::sprintf(message, LookupMessage(MSI_DSST_QUAGMIRE));
+        break;
+      case EFST_ANGELUS:
+        std::sprintf(message, LookupMessage(MSI_DSST_ANGELUS));
+        break;
+      case EFST_BLESSING:
+        std::sprintf(message, LookupMessage(MSI_DSST_BLESSING));
+        break;
+      case EFST_SLOWPOISON:
+        std::sprintf(message, LookupMessage(MSI_DSST_SLOWPOISON));
+        break;
+      case EFST_MAGNIFICAT:
+        std::sprintf(message, LookupMessage(MSI_DSST_MAGNIFICAT));
+        break;
+      case EFST_GLORIA:
+        std::sprintf(message, LookupMessage(MSI_DSST_GLORIA));
+        break;
+      case EFST_LEXAETERNA:
+        std::sprintf(message, LookupMessage(MSI_DSST_LEXAETERNA));
+        break;
+      case EFST_ADRENALINE:
+      case EFST_ADRENALINE2:
+        std::sprintf(message, LookupMessage(MSI_DSST_ADRENALINE));
+        break;
+      case EFST_TRICKDEAD:
+        std::sprintf(message, "");
+        if (aid == g_session.m_aid) {
+          this->scene->player->SetState(ST_STAND, 1);
+          this->scene->player->render.isMotionFreezed = false;
         }
-      }
-      break;
-    }
-  } else {
-    if (aid == g_session.m_aid) {
-      for (std::vector<ActiveSkillEffect>::iterator it = g_activeSkillEffects.begin(); it != g_activeSkillEffects.end();) {
-        if (it->id == type && (it->id != EFST_HEAD_EQUIPMENT_EFFECT || it->value1 == value1)) {
-          g_activeSkillEffects.erase(it);
-          it = g_activeSkillEffects.begin();
-        } else {
-          ++it;
-        }
-      }
-    }
-
-    color = 0xFF;
-    switch (type) {
-    default:
-      this->RefreshStatusStateEffect(aid);
-      return;
-    case EFST_TWOHANDQUICKEN:
-    case EFST_ATTHASTE_POTION1:
-    case EFST_ATTHASTE_POTION2:
-    case EFST_ATTHASTE_POTION3:
-    case EFST_SPEARQUICKEN:
-    case EFST_ONEHANDQUICKEN:
-      std::sprintf(message, LookupMessage(MSI_DECATTACKSPEED));
-      break;
-    case EFST_IMPOSITIO:
-      std::sprintf(message, LookupMessage(MSI_DEC_ATTACKDAMAGE_ABILITYPOWER));
-      break;
-    case EFST_SUFFRAGIUM:
-      std::sprintf(message, LookupMessage(MSI_NORMALPREDELAY));
-      break;
-    case EFST_ENCHANTPOISON:
-    case EFST_ASPERSIO:
-    case EFST_WEAPONPROPERTY:
-      std::sprintf(message, LookupMessage(MSI_WEAPONPROPERTYORIGINAL));
-      break;
-    case EFST_BENEDICTIO:
-      std::sprintf(message, LookupMessage(MSI_ARMORPROPERTYORIGINAL));
-      break;
-    case EFST_KYRIE:
-      std::sprintf(message, LookupMessage(MSI_DISAPPEARBARRIOR));
-      break;
-    case EFST_WEAPONPERFECT:
-      std::sprintf(message, LookupMessage(MSI_DISAPPEARPERFECTDAMAGE));
-      break;
-    case EFST_OVERTHRUST:
-    case EFST_OVERTHRUSTMAX:
-      std::sprintf(message, LookupMessage(MSI_DECWEAPONATTACK));
-      break;
-    case EFST_MAXIMIZE:
-      std::sprintf(message, LookupMessage(MSI_DISAPPEARMAXIMIZE));
-      break;
-    case EFST_DEC_AGI:
-      std::sprintf(message, LookupMessage(MSI_SPEEDUP));
-      break;
-    case EFST_POISONREACT:
-      std::sprintf(message, LookupMessage(MSI_DSST_POISONREACT));
-      break;
-    case EFST_QUAGMIRE:
-      std::sprintf(message, LookupMessage(MSI_DSST_QUAGMIRE));
-      break;
-    case EFST_ANGELUS:
-      std::sprintf(message, LookupMessage(MSI_DSST_ANGELUS));
-      break;
-    case EFST_BLESSING:
-      std::sprintf(message, LookupMessage(MSI_DSST_BLESSING));
-      break;
-    case EFST_SLOWPOISON:
-      std::sprintf(message, LookupMessage(MSI_DSST_SLOWPOISON));
-      break;
-    case EFST_MAGNIFICAT:
-      std::sprintf(message, LookupMessage(MSI_DSST_MAGNIFICAT));
-      break;
-    case EFST_GLORIA:
-      std::sprintf(message, LookupMessage(MSI_DSST_GLORIA));
-      break;
-    case EFST_LEXAETERNA:
-      std::sprintf(message, LookupMessage(MSI_DSST_LEXAETERNA));
-      break;
-    case EFST_ADRENALINE:
-    case EFST_ADRENALINE2:
-      std::sprintf(message, LookupMessage(MSI_DSST_ADRENALINE));
-      break;
-    case EFST_TRICKDEAD:
-      std::sprintf(message, g_emptyText);
-      if (aid == g_session.m_aid) {
-        this->scene->player->SetState(ST_STAND, 1);
-        this->scene->player->render.isMotionFreezed = false;
-      }
-      break;
-    case EFST_SHOUT:
-      std::sprintf(message, LookupMessage(MSI_DSST_SHOUT));
-      break;
-    case EFST_ENERGYCOAT:
-      std::sprintf(message, LookupMessage(MSI_DSST_ENERGYCOAT));
-      break;
-    case EFST_ATTHASTE_INFINITY:
-      if (aid == g_session.m_aid) {
-        for (std::vector<ActiveSkillEffect>::iterator it = g_activeSkillEffects.begin(); it != g_activeSkillEffects.end();) {
-          if (it->id == type) {
-            g_activeSkillEffects.erase(it);
-            it = g_activeSkillEffects.begin();
-          } else {
-            ++it;
+        break;
+      case EFST_SHOUT:
+        std::sprintf(message, LookupMessage(MSI_DSST_SHOUT));
+        break;
+      case EFST_ENERGYCOAT:
+        std::sprintf(message, LookupMessage(MSI_DSST_ENERGYCOAT));
+        break;
+      case EFST_ATTHASTE_INFINITY:
+        if (aid == g_session.m_aid) {
+          for (std::vector<ActiveSkillEffect>::iterator it = g_activeSkillEffects.begin(); it != g_activeSkillEffects.end();) {
+            if (it->id == type) {
+              g_activeSkillEffects.erase(it);
+              it = g_activeSkillEffects.begin();
+            } else {
+              ++it;
+            }
           }
         }
-      }
-      std::sprintf(message, LookupMessage(MSI_SPEEDDOWN));
-      break;
-    case EFST_MOVHASTE_POTION:
-      std::sprintf(message, LookupMessage(MSI_SPEEDDOWN));
-      break;
-    case EFST_SUMMON1:
-    case EFST_SUMMON2:
-    case EFST_SUMMON3:
-    case EFST_SUMMON4:
-    case EFST_SUMMON5:
-      if (aid != g_session.m_aid) {
+        std::sprintf(message, LookupMessage(MSI_SPEEDDOWN));
+        break;
+      case EFST_MOVHASTE_POTION:
+        std::sprintf(message, LookupMessage(MSI_SPEEDDOWN));
+        break;
+      case EFST_SUMMON1:
+      case EFST_SUMMON2:
+      case EFST_SUMMON3:
+      case EFST_SUMMON4:
+      case EFST_SUMMON5:
+        if (aid != g_session.m_aid) {
+          break;
+        }
+        {
+          CPlayer* player = this->scene->player;
+          const int stage = value1 & 3;
+          if (stage == 0) {
+            player->SendMsg(nullptr, AM_DELETE_EFFECT, EF_CHOOKGI_FIRE, 0, 0, 0, 0, 0);
+          } else if (stage == 1) {
+            player->SendMsg(nullptr, AM_DELETE_EFFECT, EF_CHOOKGI_WIND, 0, 0, 0, 0, 0);
+          } else if (stage == 2) {
+            player->SendMsg(nullptr, AM_DELETE_EFFECT, EF_CHOOKGI_WATER, 0, 0, 0, 0, 0);
+          } else if (stage == 3) {
+            player->SendMsg(nullptr, AM_DELETE_EFFECT, EF_CHOOKGI_GROUND, 0, 0, 0, 0, 0);
+          }
+        }
+        std::sprintf(message, "");
+        break;
+      case EFST_PROVOKE:
+      case EFST_ENDURE:
+      case EFST_CONCENTRATION:
+      case EFST_HIDING:
+      case EFST_CLOAKING:
+      case EFST_CRUCIS:
+      case EFST_RIDING:
+      case EFST_FALCON:
+      case EFST_BROKENARMOR:
+      case EFST_BROKENWEAPON:
+      case EFST_ILLUSION:
+      case EFST_PROTECTWEAPON:
+      case EFST_PROTECTSHIELD:
+      case EFST_PROTECTARMOR:
+      case EFST_PROTECTHELM:
+      case EFST_EXPLOSIONSPIRITS:
+      case EFST_STEELBODY:
+      case EFST_STOP:
+      case EFST_PROPERTYUNDEAD:
+      case EFST_POWERUP:
+      case EFST_AURABLADE:
+      case EFST_PARRYING:
+      case EFST_LKCONCENTRATION:
+      case EFST_BERSERK:
+      case EFST_ASSUMPTIO:
+      case EFST_GROUNDMAGIC:
+      case EFST_MAGICPOWER:
+      case EFST_EDP:
+      case EFST_TRUESIGHT:
+      case EFST_WINDWALK:
+      case EFST_MELTDOWN:
+      case EFST_CARTBOOST:
+      case EFST_SWORDREJECT:
+      case EFST_MARIONETTE_MASTER:
+      case EFST_MARIONETTE:
+      case EFST_MOON:
+      case EFST_BLOODING:
+      case EFST_JOINTBEAT:
+      case EFST_PROTECTEXP:
+      case EFST_AUTOBERSERK:
+      case EFST_RUN:
+      case EFST_TING:
+      case EFST_STORMKICK_ON:
+      case EFST_DOWNKICK_ON:
+      case EFST_TURNKICK_ON:
+      case EFST_COUNTER_ON:
+      case EFST_DODGE_ON:
+      case EFST_STRUP:
+      case EFST_SOULLINK:
+      case EFST_PLUSATTACKPOWER:
+      case EFST_PLUSMAGICPOWER:
+      case EFST_DEVIL1:
+      case EFST_KAITE:
+      case EFST_KAIZEL:
+      case EFST_KAAHI:
+      case EFST_KAUPE:
+      case EFST_SMA_READY:
+      case EFST_SKE:
+      case EFST_SG_SUN_WARM:
+      case EFST_SG_MOON_WARM:
+      case EFST_SG_STAR_WARM:
+      case EFST_SUN_COMFORT:
+      case EFST_MOON_COMFORT:
+      case EFST_STAR_COMFORT:
+      case EFST_PRESERVE:
+      case EFST_CHASEWALK2:
+      case EFST_CLAIRVOYANCE:
+      case EFST_DOUBLECASTING:
+      case EFST_TAROTCARD:
+      case EFST_CR_SHRINK:
+      case EFST_WZ_SIGHTBLASTER:
+      case EFST_DC_WINKCHARM:
+      case EFST_RG_CCONFINE_M:
+      case EFST_RG_CCONFINE_S:
+      case EFST_GS_MADNESSCANCEL:
+      case EFST_GS_GATLINGFEVER:
+      case EFST_EARTHSCROLL:
+      case EFST_NJ_UTSUSEMI:
+      case EFST_NJ_BUNSINJYUTSU:
+      case EFST_NJ_NEN:
+      case EFST_GS_ADJUSTMENT:
+      case EFST_GS_ACCURACY:
+      case EFST_NJ_SUITON:
+      case EFST_PET:
+      case EFST_MENTAL:
+      case EFST_EXPMEMORY:
+      case EFST_PERFORMANCE:
+      case EFST_GAIN:
+      case EFST_GRIFFON:
+      case EFST_DRIFT:
+      case EFST_WALLSHIFT:
+      case EFST_REINCARNATION:
+      case EFST_PATTACK:
+      case EFST_PSPEED:
+      case EFST_PDEFENSE:
+      case EFST_PCRITICAL:
+      case EFST_RANKING:
+      case EFST_PTRIPLE:
+      case EFST_DENERGY:
+      case EFST_WAVE1:
+      case EFST_WAVE2:
+      case EFST_WAVE3:
+      case EFST_WAVE4:
+      case EFST_DAURA:
+      case EFST_DFREEZER:
+      case EFST_DPUNISH:
+      case EFST_DBARRIER:
+      case EFST_DWARNING:
+      case EFST_DGAUGE:
+      case EFST_DACCEL:
+      case EFST_DBLOCK:
+      case EFST_CASH_PLUSEXP:
+      case EFST_CASH_DEATHPENALTY:
+      case EFST_CASH_RECEIVEITEM:
+      case EFST_DA_ENERGY:
+      case EFST_DA_FIRSTSLOT:
+      case EFST_DA_HEADDEF:
+      case EFST_DA_SPACE:
+      case EFST_DA_TRANSFORM:
+      case EFST_DA_ITEMREBUILD:
+      case EFST_DA_DARKPOWER:
+      case EFST_DA_EARPLUG:
+      case EFST_DA_CONTRACT:
+      case EFST_DA_BLACK:
+      case EFST_DA_MAGICCART:
+      case EFST_CRYSTAL:
+      case EFST_DA_REBUILD:
+      case EFST_DA_EDARKNESS:
+      case EFST_DA_EGUARDIAN:
+      case EFST_DA_TIMEOUT:
+      case EFST_SLOWCAST:
+      case EFST_CRITICALWOUND:
+      case EFST_MOVHASTE_HORSE:
+      case EFST_PROTECT_DEF:
+      case EFST_PROTECT_MDEF:
+      case EFST_HEALPLUS:
+      case EFST_S_LIFEPOTION:
+      case EFST_L_LIFEPOTION:
+      case EFST_CRITICALPERCENT:
+      case EFST_PLUSAVOIDVALUE:
+      case EFST_ATKER_ASPD:
+      case EFST_TARGET_ASPD:
+      case EFST_ATKER_MOVESPEED:
+      case EFST_ATKER_BLOOD:
+      case EFST_TARGET_BLOOD:
+      case EFST_ARMOR_PROPERTY:
+      case EFST_CASH_PLUSONLYJOBEXP:
+      case EFST_PARTYFLEE:
+      case EFST_ANGEL_PROTECT:
+      case EFST_ENCHANTBLADE:
+      case EFST_REFRESH:
+      case EFST_GIANTGROWTH:
+      case EFST_STONEHARDSKIN:
+      case EFST_VITALITYACTIVATION:
+      case EFST_FIGHTINGSPIRIT:
+      case EFST_ABUNDANCE:
+      case EFST_VENOMIMPRESS:
+      case EFST_ORATIO:
+      case EFST_CLOAKINGEXCEED:
+      case EFST_HALLUCINATIONWALK:
+      case EFST_RENOVATIO:
+      case EFST_WEAPONBLOCKING:
+      case EFST_POISONINGWEAPON:
+      case EFST_TOXIN:
+      case EFST_PARALYSE:
+      case EFST_VENOMBLEED:
+      case EFST_MAGICMUSHROOM:
+      case EFST_DEATHHURT:
+      case EFST_PYREXIA:
+      case EFST_OBLIVIONCURSE:
+      case EFST_LEECHESEND:
+      case EFST_DUPLELIGHT:
+      case EFST_FROSTMISTY:
+      case EFST_FEARBREEZE:
+      case EFST_ELECTRICSHOCKER:
+      case EFST_MARSHOFABYSS:
+      case EFST_RECOGNIZEDSPELL:
+      case EFST_WUGRIDER:
+      case EFST_CAMOUFLAGE:
+      case EFST_ACCELERATION:
+      case EFST_HOVERING:
+      case EFST_OVERHEAT:
+      case EFST_SHAPESHIFT:
+      case EFST_INFRAREDSCAN:
+      case EFST_NEUTRALBARRIER:
+      case EFST_STEALTHFIELD:
+      case EFST_MANU_ATK:
+      case EFST_MANU_DEF:
+      case EFST_SPL_ATK:
+      case EFST_SPL_DEF:
+      case EFST_REPRODUCE:
+      case EFST_MANU_MATK:
+      case EFST_SPL_MATK:
+      case EFST_STR_SCROLL:
+      case EFST_INT_SCROLL:
+      case EFST_LG_REFLECTDAMAGE:
+      case EFST_AUTOSHADOWSPELL:
+      case EFST_SHADOWFORM:
+      case EFST_SHIELDSPELL_DEF:
+      case EFST_SHIELDSPELL_MDEF:
+      case EFST_SHIELDSPELL_REF:
+      case EFST_BODYPAINT:
+      case EFST_ADORAMUS:
+      case EFST_PRESTIGE:
+      case EFST_INVISIBILITY:
+      case EFST_DEADLYINFECT:
+      case EFST_BANDING:
+      case EFST_INSPIRATION:
+      case EFST_ENERVATION:
+      case EFST_GROOMY:
+      case EFST_RAISINGDRAGON:
+      case EFST_IGNORANCE:
+      case EFST_LAZINESS:
+      case EFST_LIGHTNINGWALK:
+      case EFST_ACARAJE:
+      case EFST_UNLUCKY:
+      case EFST_CURSEDCIRCLE_ATKER:
+      case EFST_CURSEDCIRCLE_TARGET:
+      case EFST_WEAKNESS:
+      case EFST_CRESCENTELBOW:
+      case EFST_STRIPACCESSARY:
+      case EFST_MANHOLE:
+      case EFST_POPECOOKIE:
+      case EFST_GENTLETOUCH_ENERGYGAIN:
+      case EFST_GENTLETOUCH_CHANGE:
+      case EFST_GENTLETOUCH_REVITALIZE:
+      case EFST_SWING:
+      case EFST_SYMPHONY_LOVE:
+      case EFST_SIRCLEOFNATURE:
+      case EFST_COLD:
+      case EFST_GLOOMYDAY:
+      case EFST_SONG_OF_MANA:
+      case EFST_CLOUD_KILL:
+      case EFST_DANCE_WITH_WUG:
+      case EFST_RUSH_WINDMILL:
+      case EFST_ECHOSONG:
+      case EFST_HARMONIZE:
+      case EFST_STRIKING:
+      case EFST_WARMER:
+      case EFST_MOONLIT_SERENADE:
+      case EFST_ANALYZE:
+      case EFST_LERADS_DEW:
+      case EFST_GN_CARTBOOST:
+      case EFST_THORNS_TRAP:
+      case EFST_BLOOD_SUCKER:
+      case EFST_AB_SECRAMENT:
+      case EFST_ASSUMPTIO2:
+      case EFST_STOMACHACHE:
+      case EFST_SAVAGE_STEAK:
+      case EFST_COCKTAIL_WARG_BLOOD:
+      case EFST_MINOR_BBQ:
+      case EFST_SIROMA_ICE_TEA:
+      case EFST_DROCERA_HERB_STEAMED:
+      case EFST_PUTTI_TAILS_NOODLES:
+      case EFST_EQUIPED_FLOOR:
+      case EFST_PAIN_KILLER:
+      case EFST_LIGHT_OF_REGENE:
+      case EFST_OVERED_BOOST:
+      case EFST_STYLE_CHANGE:
+      case EFST_MAGMA_FLOW:
+      case EFST_GRANITIC_ARMOR:
+      case EFST_PYROCLASTIC:
+      case EFST_VOLCANIC_ASH:
+      case EFST_MAGIC_CANDY:
+      case EFST_ALL_RIDING:
+      case EFST_OVERLAPEXPUP:
+      case EFST_REWARD_PLUSONLYJOBEXP:
+      case EFST_EQUIPPED_DIVINE_ARMOR:
+      case EFST_EQUIPPED_HOLY_ARMOR:
+      case EFST_M_LIFEPOTION:
+      case EFST_NPC_HALLUCINATIONWALK:
+      case EFST_SOULSHADOW:
+      case EFST_SOULFAIRY:
+      case EFST_SOULFALCON:
+      case EFST_SOULGOLEM:
+      case EFST_ASSUMPTIO_BUFF:
+        std::sprintf(message, "");
+        break;
+      case EFST_ROLLINGCUTTER:
+        if (aid == g_session.m_aid) {
+          CPlayer* player = this->scene->player;
+          for (int i = 0; i < 10; ++i) {
+            g_effectMgr->Retire(player->render.accountId, EF_NEW_ROLLINGCUTTER_COUNT_01 + i);
+            g_effectMgr->Retire(player->render.accountId, EF_MINEFFECT_ROLLINGCUTTER_01 + i);
+          }
+        }
+        std::sprintf(message, "");
+        break;
+      case EFST_SIREN:
+        if (aid == g_session.m_aid) {
+          this->scene->player->SendMsg(nullptr, AM_DELETE_EFFECT, EF_HEARTASURA, 0, 0, 0, 0, 0);
+        }
+        std::sprintf(message, "");
+        break;
+      case EFST_DEEP_SLEEP:
+        if (aid == g_session.m_aid) {
+          this->scene->player->SendMsg(nullptr, AM_DELETE_SLEEP_EFFECT, 0, 0, 0, 0, 0, 0);
+        }
+        std::sprintf(message, "");
+        break;
+      case EFST_NETHERWORLD:
+        if (aid == g_session.m_aid) {
+          this->scene->player->SendMsg(nullptr, AM_DELETE_EFFECT, EF_NPC_STOP, 0, 0, 0, 0, 0);
+        }
+        std::sprintf(message, "");
+        break;
+      case EFST_WUGDASH:
+        if (aid == g_session.m_aid) {
+          CPlayer* player = this->scene->player;
+          while (player->HasId(EF_BUNSINJYUTSU2)) {
+            player->SendMsg(nullptr, AM_DELETE_EFFECT, EF_BUNSINJYUTSU2, 0, 0, 0, 0, 0);
+          }
+          std::sprintf(message, "");
+        }
+        break;
+      case EFST_INC_AGI:
+      case EFST_MOVHASTE_INFINITY:
+        if (aid == g_session.m_aid) {
+          for (std::vector<ActiveSkillEffect>::iterator it = g_activeSkillEffects.begin(); it != g_activeSkillEffects.end();) {
+            if (it->id == type) {
+              g_activeSkillEffects.erase(it);
+              it = g_activeSkillEffects.begin();
+            } else {
+              ++it;
+            }
+          }
+        }
+        std::sprintf(message, LookupMessage(MSI_SPEEDDOWN));
+        break;
+      case EFST_DA_ILLUSION:
+        if (aid == g_session.m_aid) {
+          g_session.guildLeader = 0;
+        }
+        std::sprintf(message, "");
+        break;
+      case EFST_FOOD_STR:
+      case EFST_FOOD_STR_CASH:
+        std::sprintf(message, LookupMessage(MSI_DSST_STR));
+        break;
+      case EFST_FOOD_AGI:
+      case EFST_FOOD_AGI_CASH:
+        std::sprintf(message, LookupMessage(MSI_DSST_AGI));
+        break;
+      case EFST_FOOD_VIT:
+      case EFST_FOOD_VIT_CASH:
+        std::sprintf(message, LookupMessage(MSI_DSST_VIT));
+        break;
+      case EFST_FOOD_DEX:
+      case EFST_FOOD_DEX_CASH:
+        std::sprintf(message, LookupMessage(MSI_DSST_DEX));
+        break;
+      case EFST_FOOD_INT:
+      case EFST_FOOD_INT_CASH:
+        std::sprintf(message, LookupMessage(MSI_DSST_INT));
+        break;
+      case EFST_FOOD_LUK:
+      case EFST_FOOD_LUK_CASH:
+        std::sprintf(message, LookupMessage(MSI_DSST_LUK));
+        break;
+      case EFST_FOOD_BASICAVOIDANCE:
+        std::sprintf(message, LookupMessage(MSI_DSST_AVOIDANCE));
+        break;
+      case EFST_FOOD_BASICHIT:
+        std::sprintf(message, LookupMessage(MSI_DSST_HIT));
+        break;
+      case EFST_FOOD_CRITICALSUCCESSVALUE:
+        std::sprintf(message, LookupMessage(MSI_DSST_CRITICALSUCCESSVALUE));
+        break;
+      case EFST_CASH_BOSS_ALARM:
+        if (aid == g_session.m_aid) {
+          this->bossAlarmAndCopyNameFlags[0] = 0;
+        }
+        break;
+      case EFST_SUHIDE:
+        if (aid == g_session.m_aid) {
+          this->scene->player->SetState(ST_STAND, 1);
+          this->scene->player->render.isMotionFreezed = false;
+        }
+        break;
+      case EFST_SU_STOOP:
+        if (aid == g_session.m_aid) {
+          this->scene->player->SetState(ST_STAND, 1);
+        }
+        break;
+      case EFST_ALL_STAT_DOWN:
+        color = 0xFFFF00;
+        std::sprintf(message, LookupMessage(MSI_NPC_ALL_STAT_DOWN));
+        break;
+      case EFST_SOULCURSE:
+      {
+        CEffect* effect = g_effectMgr->Find(aid, EF_QSCARABA_VISUAL);
+        if (effect) {
+          g_effectMgr->Retire(effect, 1);
+        }
         break;
       }
-      {
-        CPlayer* player = this->scene->player;
-        const int stage = value1 & 3;
-        if (stage == 0) {
-          player->SendMsg(nullptr, AM_DELETE_EFFECT, EF_CHOOKGI_FIRE, 0, 0, 0, 0, 0);
-        } else if (stage == 1) {
-          player->SendMsg(nullptr, AM_DELETE_EFFECT, EF_CHOOKGI_WIND, 0, 0, 0, 0, 0);
-        } else if (stage == 2) {
-          player->SendMsg(nullptr, AM_DELETE_EFFECT, EF_CHOOKGI_WATER, 0, 0, 0, 0, 0);
-        } else if (stage == 3) {
-          player->SendMsg(nullptr, AM_DELETE_EFFECT, EF_CHOOKGI_GROUND, 0, 0, 0, 0, 0);
-        }
+      case EFST_WHISTLE:
+      case EFST_ASSASSINCROSS:
+      case EFST_POEMBRAGI:
+      case EFST_APPLEIDUN:
+      case EFST_HUMMING:
+      case EFST_DONTFORGETME:
+      case EFST_FORTUNEKISS:
+      case EFST_SERVICEFORYOU:
+      case EFST_RICHMANKIM:
+      case EFST_ETERNALCHAOS:
+      case EFST_DRUMBATTLEFIELD:
+      case EFST_RINGNIBELUNGEN:
+      case EFST_ROKISWEIL:
+      case EFST_INTOABYSS:
+      case EFST_SIEGFRIED:
+      case EFST_SATURDAY_NIGHT_FEVER:
+      case EFST_MELODYOFSINK:
+      case EFST_BEYOND_OF_WARCRY:
+      case EFST_UNLIMITED_HUMMING_VOICE:
+      case EFST_ON_PUSH_CART:
+      case EFST_HAT_EFFECT:
+      case EFST_OFFERTORIUM:
+      case EFST_TELEKINESIS_INTENSE:
+      case EFST_MOONSTAR:
+      case EFST_STRANGELIGHTS:
+      case EFST_FULL_THROTTLE:
+      case EFST_REBOUND:
+      case EFST_SUPER_STAR:
+      case EFST_DARKCROW:
+      case EFST_ILLUSIONDOPING:
+      case EFST_WIDEWEB:
+      case EFST_CHILL:
+      case EFST_BURNT:
+      case EFST_DECORATION_OF_MUSIC:
+      case EFST_FLOWERSMOKE:
+      case EFST_FSTONE:
+      case EFST_QSCARABA:
+      case EFST_LJOSALFAR:
+      case EFST_HAPPINESS_STAR:
+      case EFST_DRESS_UP:
+      case EFST_MAPLE_FALLS:
+      case EFST_MARKING_USE_CHANGEMONSTER:
+      case EFST_MERMAID_LONGING:
+      case EFST_MAGICAL_FEATHER:
+      case EFST_TIME_ACCESSORY:
+      case EFST_HEAD_EQUIPMENT_EFFECT:
+      case EFST_SV_ROOTTWIST:
+      case EFST_BITESCAR:
+      case EFST_TUNAPARTY:
+      case EFST_SPRITEMABLE:
+      case EFST_SOULATTACK:
+      case EFST_IMMUNE_PROPERTY_NOTHING:
+      case EFST_IMMUNE_PROPERTY_WATER:
+      case EFST_IMMUNE_PROPERTY_GROUND:
+      case EFST_IMMUNE_PROPERTY_FIRE:
+      case EFST_IMMUNE_PROPERTY_WIND:
+      case EFST_IMMUNE_PROPERTY_POISON:
+      case EFST_IMMUNE_PROPERTY_SAINT:
+      case EFST_IMMUNE_PROPERTY_DARKNESS:
+      case EFST_IMMUNE_PROPERTY_TELEKINESIS:
+      case EFST_IMMUNE_PROPERTY_UNDEAD:
+      case EFST_LUNARSTANCE:
+      case EFST_UNIVERSESTANCE:
+      case EFST_SUNSTANCE:
+      case EFST_FLASHKICK:
+      case EFST_STARSTANCE:
+      case EFST_GRAVITYCONTROL:
+      case EFST_SOULUNITY:
+      case EFST_SOUND_OF_DESTRUCTION:
+      case EFST_EARTHSHAKER:
+      case EFST_MISTY_FROST:
+      case EFST_MAGIC_POISON:
+      case EFST_MADOGEAR_TYPE:
+      case EFST_HELLS_PLANT_ARMOR:
+      case EFST_RELIEVE_DAMAGE:
+      case EFST_LOCKON_LASER:
+      case EFST_DRAGONIC_AURA:
+      case EFST_CLIMAX_CRYIMP:
+      case EFST_MEDIALE:
+      case EFST_RELIGIO:
+      case EFST_BLOCK:
+        break;
       }
-      std::sprintf(message, g_emptyText);
-      break;
-    case EFST_PROVOKE:
-    case EFST_ENDURE:
-    case EFST_CONCENTRATION:
-    case EFST_HIDING:
-    case EFST_CLOAKING:
-    case EFST_CRUCIS:
-    case EFST_RIDING:
-    case EFST_FALCON:
-    case EFST_BROKENARMOR:
-    case EFST_BROKENWEAPON:
-    case EFST_ILLUSION:
-    case EFST_PROTECTWEAPON:
-    case EFST_PROTECTSHIELD:
-    case EFST_PROTECTARMOR:
-    case EFST_PROTECTHELM:
-    case EFST_EXPLOSIONSPIRITS:
-    case EFST_STEELBODY:
-    case EFST_STOP:
-    case EFST_PROPERTYUNDEAD:
-    case EFST_POWERUP:
-    case EFST_AURABLADE:
-    case EFST_PARRYING:
-    case EFST_LKCONCENTRATION:
-    case EFST_BERSERK:
-    case EFST_ASSUMPTIO:
-    case EFST_GROUNDMAGIC:
-    case EFST_MAGICPOWER:
-    case EFST_EDP:
-    case EFST_TRUESIGHT:
-    case EFST_WINDWALK:
-    case EFST_MELTDOWN:
-    case EFST_CARTBOOST:
-    case EFST_SWORDREJECT:
-    case EFST_MARIONETTE_MASTER:
-    case EFST_MARIONETTE:
-    case EFST_MOON:
-    case EFST_BLOODING:
-    case EFST_JOINTBEAT:
-    case EFST_PROTECTEXP:
-    case EFST_AUTOBERSERK:
-    case EFST_RUN:
-    case EFST_TING:
-    case EFST_STORMKICK_ON:
-    case EFST_DOWNKICK_ON:
-    case EFST_TURNKICK_ON:
-    case EFST_COUNTER_ON:
-    case EFST_DODGE_ON:
-    case EFST_STRUP:
-    case EFST_SOULLINK:
-    case EFST_PLUSATTACKPOWER:
-    case EFST_PLUSMAGICPOWER:
-    case EFST_DEVIL1:
-    case EFST_KAITE:
-    case EFST_KAIZEL:
-    case EFST_KAAHI:
-    case EFST_KAUPE:
-    case EFST_SMA_READY:
-    case EFST_SKE:
-    case EFST_SG_SUN_WARM:
-    case EFST_SG_MOON_WARM:
-    case EFST_SG_STAR_WARM:
-    case EFST_SUN_COMFORT:
-    case EFST_MOON_COMFORT:
-    case EFST_STAR_COMFORT:
-    case EFST_PRESERVE:
-    case EFST_CHASEWALK2:
-    case EFST_CLAIRVOYANCE:
-    case EFST_DOUBLECASTING:
-    case EFST_TAROTCARD:
-    case EFST_CR_SHRINK:
-    case EFST_WZ_SIGHTBLASTER:
-    case EFST_DC_WINKCHARM:
-    case EFST_RG_CCONFINE_M:
-    case EFST_RG_CCONFINE_S:
-    case EFST_GS_MADNESSCANCEL:
-    case EFST_GS_GATLINGFEVER:
-    case EFST_EARTHSCROLL:
-    case EFST_NJ_UTSUSEMI:
-    case EFST_NJ_BUNSINJYUTSU:
-    case EFST_NJ_NEN:
-    case EFST_GS_ADJUSTMENT:
-    case EFST_GS_ACCURACY:
-    case EFST_NJ_SUITON:
-    case EFST_PET:
-    case EFST_MENTAL:
-    case EFST_EXPMEMORY:
-    case EFST_PERFORMANCE:
-    case EFST_GAIN:
-    case EFST_GRIFFON:
-    case EFST_DRIFT:
-    case EFST_WALLSHIFT:
-    case EFST_REINCARNATION:
-    case EFST_PATTACK:
-    case EFST_PSPEED:
-    case EFST_PDEFENSE:
-    case EFST_PCRITICAL:
-    case EFST_RANKING:
-    case EFST_PTRIPLE:
-    case EFST_DENERGY:
-    case EFST_WAVE1:
-    case EFST_WAVE2:
-    case EFST_WAVE3:
-    case EFST_WAVE4:
-    case EFST_DAURA:
-    case EFST_DFREEZER:
-    case EFST_DPUNISH:
-    case EFST_DBARRIER:
-    case EFST_DWARNING:
-    case EFST_DGAUGE:
-    case EFST_DACCEL:
-    case EFST_DBLOCK:
-    case EFST_CASH_PLUSEXP:
-    case EFST_CASH_DEATHPENALTY:
-    case EFST_CASH_RECEIVEITEM:
-    case EFST_DA_ENERGY:
-    case EFST_DA_FIRSTSLOT:
-    case EFST_DA_HEADDEF:
-    case EFST_DA_SPACE:
-    case EFST_DA_TRANSFORM:
-    case EFST_DA_ITEMREBUILD:
-    case EFST_DA_DARKPOWER:
-    case EFST_DA_EARPLUG:
-    case EFST_DA_CONTRACT:
-    case EFST_DA_BLACK:
-    case EFST_DA_MAGICCART:
-    case EFST_CRYSTAL:
-    case EFST_DA_REBUILD:
-    case EFST_DA_EDARKNESS:
-    case EFST_DA_EGUARDIAN:
-    case EFST_DA_TIMEOUT:
-    case EFST_SLOWCAST:
-    case EFST_CRITICALWOUND:
-    case EFST_MOVHASTE_HORSE:
-    case EFST_PROTECT_DEF:
-    case EFST_PROTECT_MDEF:
-    case EFST_HEALPLUS:
-    case EFST_S_LIFEPOTION:
-    case EFST_L_LIFEPOTION:
-    case EFST_CRITICALPERCENT:
-    case EFST_PLUSAVOIDVALUE:
-    case EFST_ATKER_ASPD:
-    case EFST_TARGET_ASPD:
-    case EFST_ATKER_MOVESPEED:
-    case EFST_ATKER_BLOOD:
-    case EFST_TARGET_BLOOD:
-    case EFST_ARMOR_PROPERTY:
-    case EFST_CASH_PLUSONLYJOBEXP:
-    case EFST_PARTYFLEE:
-    case EFST_ANGEL_PROTECT:
-    case EFST_ENCHANTBLADE:
-    case EFST_REFRESH:
-    case EFST_GIANTGROWTH:
-    case EFST_STONEHARDSKIN:
-    case EFST_VITALITYACTIVATION:
-    case EFST_FIGHTINGSPIRIT:
-    case EFST_ABUNDANCE:
-    case EFST_VENOMIMPRESS:
-    case EFST_ORATIO:
-    case EFST_CLOAKINGEXCEED:
-    case EFST_HALLUCINATIONWALK:
-    case EFST_RENOVATIO:
-    case EFST_WEAPONBLOCKING:
-    case EFST_POISONINGWEAPON:
-    case EFST_TOXIN:
-    case EFST_PARALYSE:
-    case EFST_VENOMBLEED:
-    case EFST_MAGICMUSHROOM:
-    case EFST_DEATHHURT:
-    case EFST_PYREXIA:
-    case EFST_OBLIVIONCURSE:
-    case EFST_LEECHESEND:
-    case EFST_DUPLELIGHT:
-    case EFST_FROSTMISTY:
-    case EFST_FEARBREEZE:
-    case EFST_ELECTRICSHOCKER:
-    case EFST_MARSHOFABYSS:
-    case EFST_RECOGNIZEDSPELL:
-    case EFST_WUGRIDER:
-    case EFST_CAMOUFLAGE:
-    case EFST_ACCELERATION:
-    case EFST_HOVERING:
-    case EFST_OVERHEAT:
-    case EFST_SHAPESHIFT:
-    case EFST_INFRAREDSCAN:
-    case EFST_NEUTRALBARRIER:
-    case EFST_STEALTHFIELD:
-    case EFST_MANU_ATK:
-    case EFST_MANU_DEF:
-    case EFST_SPL_ATK:
-    case EFST_SPL_DEF:
-    case EFST_REPRODUCE:
-    case EFST_MANU_MATK:
-    case EFST_SPL_MATK:
-    case EFST_STR_SCROLL:
-    case EFST_INT_SCROLL:
-    case EFST_LG_REFLECTDAMAGE:
-    case EFST_AUTOSHADOWSPELL:
-    case EFST_SHADOWFORM:
-    case EFST_SHIELDSPELL_DEF:
-    case EFST_SHIELDSPELL_MDEF:
-    case EFST_SHIELDSPELL_REF:
-    case EFST_BODYPAINT:
-    case EFST_ADORAMUS:
-    case EFST_PRESTIGE:
-    case EFST_INVISIBILITY:
-    case EFST_DEADLYINFECT:
-    case EFST_BANDING:
-    case EFST_INSPIRATION:
-    case EFST_ENERVATION:
-    case EFST_GROOMY:
-    case EFST_RAISINGDRAGON:
-    case EFST_IGNORANCE:
-    case EFST_LAZINESS:
-    case EFST_LIGHTNINGWALK:
-    case EFST_ACARAJE:
-    case EFST_UNLUCKY:
-    case EFST_CURSEDCIRCLE_ATKER:
-    case EFST_CURSEDCIRCLE_TARGET:
-    case EFST_WEAKNESS:
-    case EFST_CRESCENTELBOW:
-    case EFST_STRIPACCESSARY:
-    case EFST_MANHOLE:
-    case EFST_POPECOOKIE:
-    case EFST_GENTLETOUCH_ENERGYGAIN:
-    case EFST_GENTLETOUCH_CHANGE:
-    case EFST_GENTLETOUCH_REVITALIZE:
-    case EFST_SWING:
-    case EFST_SYMPHONY_LOVE:
-    case EFST_SIRCLEOFNATURE:
-    case EFST_COLD:
-    case EFST_GLOOMYDAY:
-    case EFST_SONG_OF_MANA:
-    case EFST_CLOUD_KILL:
-    case EFST_DANCE_WITH_WUG:
-    case EFST_RUSH_WINDMILL:
-    case EFST_ECHOSONG:
-    case EFST_HARMONIZE:
-    case EFST_STRIKING:
-    case EFST_WARMER:
-    case EFST_MOONLIT_SERENADE:
-    case EFST_ANALYZE:
-    case EFST_LERADS_DEW:
-    case EFST_GN_CARTBOOST:
-    case EFST_THORNS_TRAP:
-    case EFST_BLOOD_SUCKER:
-    case EFST_AB_SECRAMENT:
-    case EFST_ASSUMPTIO2:
-    case EFST_STOMACHACHE:
-    case EFST_SAVAGE_STEAK:
-    case EFST_COCKTAIL_WARG_BLOOD:
-    case EFST_MINOR_BBQ:
-    case EFST_SIROMA_ICE_TEA:
-    case EFST_DROCERA_HERB_STEAMED:
-    case EFST_PUTTI_TAILS_NOODLES:
-    case EFST_EQUIPED_FLOOR:
-    case EFST_PAIN_KILLER:
-    case EFST_LIGHT_OF_REGENE:
-    case EFST_OVERED_BOOST:
-    case EFST_STYLE_CHANGE:
-    case EFST_MAGMA_FLOW:
-    case EFST_GRANITIC_ARMOR:
-    case EFST_PYROCLASTIC:
-    case EFST_VOLCANIC_ASH:
-    case EFST_MAGIC_CANDY:
-    case EFST_ALL_RIDING:
-    case EFST_OVERLAPEXPUP:
-    case EFST_REWARD_PLUSONLYJOBEXP:
-    case EFST_EQUIPPED_DIVINE_ARMOR:
-    case EFST_EQUIPPED_HOLY_ARMOR:
-    case EFST_M_LIFEPOTION:
-    case EFST_NPC_HALLUCINATIONWALK:
-    case EFST_SOULSHADOW:
-    case EFST_SOULFAIRY:
-    case EFST_SOULFALCON:
-    case EFST_SOULGOLEM:
-    case EFST_ASSUMPTIO_BUFF:
-      std::sprintf(message, g_emptyText);
-      break;
-    case EFST_ROLLINGCUTTER:
-      if (aid == g_session.m_aid) {
-        CPlayer* player = this->scene->player;
-        for (int i = 0; i < 10; ++i) {
-          g_effectMgr->Retire(player->render.accountId, EF_NEW_ROLLINGCUTTER_COUNT_01 + i);
-          g_effectMgr->Retire(player->render.accountId, EF_MINEFFECT_ROLLINGCUTTER_01 + i);
-        }
-      }
-      std::sprintf(message, g_emptyText);
-      break;
-    case EFST_SIREN:
-      if (aid == g_session.m_aid) {
-        this->scene->player->SendMsg(nullptr, AM_DELETE_EFFECT, EF_HEARTASURA, 0, 0, 0, 0, 0);
-      }
-      std::sprintf(message, g_emptyText);
-      break;
-    case EFST_DEEP_SLEEP:
-      if (aid == g_session.m_aid) {
-        this->scene->player->SendMsg(nullptr, AM_DELETE_SLEEP_EFFECT, 0, 0, 0, 0, 0, 0);
-      }
-      std::sprintf(message, g_emptyText);
-      break;
-    case EFST_NETHERWORLD:
-      if (aid == g_session.m_aid) {
-        this->scene->player->SendMsg(nullptr, AM_DELETE_EFFECT, EF_NPC_STOP, 0, 0, 0, 0, 0);
-      }
-      std::sprintf(message, g_emptyText);
-      break;
-    case EFST_WUGDASH:
-      if (aid == g_session.m_aid) {
-        CPlayer* player = this->scene->player;
-        while (player->HasId(EF_BUNSINJYUTSU2)) {
-          player->SendMsg(nullptr, AM_DELETE_EFFECT, EF_BUNSINJYUTSU2, 0, 0, 0, 0, 0);
-        }
-        std::sprintf(message, g_emptyText);
-      }
-      break;
-    case EFST_INC_AGI:
-    case EFST_MOVHASTE_INFINITY:
-      if (aid == g_session.m_aid) {
-        for (std::vector<ActiveSkillEffect>::iterator it = g_activeSkillEffects.begin(); it != g_activeSkillEffects.end();) {
-          if (it->id == type) {
-            g_activeSkillEffects.erase(it);
-            it = g_activeSkillEffects.begin();
-          } else {
-            ++it;
-          }
-        }
-      }
-      std::sprintf(message, LookupMessage(MSI_SPEEDDOWN));
-      break;
-    case EFST_DA_ILLUSION:
-      if (aid == g_session.m_aid) {
-        g_session.guildLeader = 0;
-      }
-      std::sprintf(message, g_emptyText);
-      break;
-    case EFST_FOOD_STR:
-    case EFST_FOOD_STR_CASH:
-      std::sprintf(message, LookupMessage(MSI_DSST_STR));
-      break;
-    case EFST_FOOD_AGI:
-    case EFST_FOOD_AGI_CASH:
-      std::sprintf(message, LookupMessage(MSI_DSST_AGI));
-      break;
-    case EFST_FOOD_VIT:
-    case EFST_FOOD_VIT_CASH:
-      std::sprintf(message, LookupMessage(MSI_DSST_VIT));
-      break;
-    case EFST_FOOD_DEX:
-    case EFST_FOOD_DEX_CASH:
-      std::sprintf(message, LookupMessage(MSI_DSST_DEX));
-      break;
-    case EFST_FOOD_INT:
-    case EFST_FOOD_INT_CASH:
-      std::sprintf(message, LookupMessage(MSI_DSST_INT));
-      break;
-    case EFST_FOOD_LUK:
-    case EFST_FOOD_LUK_CASH:
-      std::sprintf(message, LookupMessage(MSI_DSST_LUK));
-      break;
-    case EFST_FOOD_BASICAVOIDANCE:
-      std::sprintf(message, LookupMessage(MSI_DSST_AVOIDANCE));
-      break;
-    case EFST_FOOD_BASICHIT:
-      std::sprintf(message, LookupMessage(MSI_DSST_HIT));
-      break;
-    case EFST_FOOD_CRITICALSUCCESSVALUE:
-      std::sprintf(message, LookupMessage(MSI_DSST_CRITICALSUCCESSVALUE));
-      break;
-    case EFST_CASH_BOSS_ALARM:
-      if (aid == g_session.m_aid) {
-        this->bossAlarmAndCopyNameFlags[0] = 0;
-      }
-      break;
-    case EFST_SUHIDE:
-      if (aid == g_session.m_aid) {
-        this->scene->player->SetState(ST_STAND, 1);
-        this->scene->player->render.isMotionFreezed = false;
-      }
-      break;
-    case EFST_SU_STOOP:
-      if (aid == g_session.m_aid) {
-        this->scene->player->SetState(ST_STAND, 1);
-      }
-      break;
-    case EFST_ALL_STAT_DOWN:
-      color = 0xFFFF00;
-      std::sprintf(message, LookupMessage(MSI_NPC_ALL_STAT_DOWN));
-      break;
-    case EFST_SOULCURSE:
-    {
-      CEffect* effect = g_effectMgr->Find(aid, EF_QSCARABA_VISUAL);
-      if (effect) {
-        g_effectMgr->Retire(effect, 1);
-      }
-      break;
     }
-    case EFST_WHISTLE:
-    case EFST_ASSASSINCROSS:
-    case EFST_POEMBRAGI:
-    case EFST_APPLEIDUN:
-    case EFST_HUMMING:
-    case EFST_DONTFORGETME:
-    case EFST_FORTUNEKISS:
-    case EFST_SERVICEFORYOU:
-    case EFST_RICHMANKIM:
-    case EFST_ETERNALCHAOS:
-    case EFST_DRUMBATTLEFIELD:
-    case EFST_RINGNIBELUNGEN:
-    case EFST_ROKISWEIL:
-    case EFST_INTOABYSS:
-    case EFST_SIEGFRIED:
-    case EFST_SATURDAY_NIGHT_FEVER:
-    case EFST_MELODYOFSINK:
-    case EFST_BEYOND_OF_WARCRY:
-    case EFST_UNLIMITED_HUMMING_VOICE:
-    case EFST_ON_PUSH_CART:
-    case EFST_HAT_EFFECT:
-    case EFST_OFFERTORIUM:
-    case EFST_TELEKINESIS_INTENSE:
-    case EFST_MOONSTAR:
-    case EFST_STRANGELIGHTS:
-    case EFST_FULL_THROTTLE:
-    case EFST_REBOUND:
-    case EFST_SUPER_STAR:
-    case EFST_DARKCROW:
-    case EFST_ILLUSIONDOPING:
-    case EFST_WIDEWEB:
-    case EFST_CHILL:
-    case EFST_BURNT:
-    case EFST_DECORATION_OF_MUSIC:
-    case EFST_FLOWERSMOKE:
-    case EFST_FSTONE:
-    case EFST_QSCARABA:
-    case EFST_LJOSALFAR:
-    case EFST_HAPPINESS_STAR:
-    case EFST_DRESS_UP:
-    case EFST_MAPLE_FALLS:
-    case EFST_MARKING_USE_CHANGEMONSTER:
-    case EFST_MERMAID_LONGING:
-    case EFST_MAGICAL_FEATHER:
-    case EFST_TIME_ACCESSORY:
-    case EFST_HEAD_EQUIPMENT_EFFECT:
-    case EFST_SV_ROOTTWIST:
-    case EFST_BITESCAR:
-    case EFST_TUNAPARTY:
-    case EFST_SPRITEMABLE:
-    case EFST_SOULATTACK:
-    case EFST_IMMUNE_PROPERTY_NOTHING:
-    case EFST_IMMUNE_PROPERTY_WATER:
-    case EFST_IMMUNE_PROPERTY_GROUND:
-    case EFST_IMMUNE_PROPERTY_FIRE:
-    case EFST_IMMUNE_PROPERTY_WIND:
-    case EFST_IMMUNE_PROPERTY_POISON:
-    case EFST_IMMUNE_PROPERTY_SAINT:
-    case EFST_IMMUNE_PROPERTY_DARKNESS:
-    case EFST_IMMUNE_PROPERTY_TELEKINESIS:
-    case EFST_IMMUNE_PROPERTY_UNDEAD:
-    case EFST_LUNARSTANCE:
-    case EFST_UNIVERSESTANCE:
-    case EFST_SUNSTANCE:
-    case EFST_FLASHKICK:
-    case EFST_STARSTANCE:
-    case EFST_GRAVITYCONTROL:
-    case EFST_SOULUNITY:
-    case EFST_SOUND_OF_DESTRUCTION:
-    case EFST_EARTHSHAKER:
-    case EFST_MISTY_FROST:
-    case EFST_MAGIC_POISON:
-    case EFST_MADOGEAR_TYPE:
-    case EFST_HELLS_PLANT_ARMOR:
-    case EFST_RELIEVE_DAMAGE:
-    case EFST_LOCKON_LASER:
-    case EFST_DRAGONIC_AURA:
-    case EFST_CLIMAX_CRYIMP:
-    case EFST_MEDIALE:
-    case EFST_RELIGIO:
-    case EFST_BLOCK:
-      break;
+
+    this->RefreshStatusStateEffect(aid);
+    if (std::strlen(message) > 1) {
+      char text[512];
+      std::sprintf(text, "%s%s", name, message);
+      g_windowMgr.SendNotice(UIM_OPENCHATWND, 0, 0, 0, 0, 0);
+      g_windowMgr.SendNotice(UIM_PUSHINTOCHATHISTORY, reinterpret_cast<std::intptr_t>(text), color, std::strlen(name) > 1 ? 10 : 8, 0, 0);
     }
-  }
 
-  this->RefreshStatusStateEffect(aid);
-  if (std::strlen(message) > 1) {
-    char text[512];
-    std::sprintf(text, "%s%s", name, message);
-    g_windowMgr.SendNotice(UIM_OPENCHATWND, 0, 0, 0, 0, 0);
-    g_windowMgr.SendNotice(UIM_PUSHINTOCHATHISTORY, reinterpret_cast<std::intptr_t>(text), color, std::strlen(name) > 1 ? 10 : 8, 0, 0);
-  }
-
-  if (aid == g_session.m_aid) {
-    this->scene->player->SendMsg(nullptr, AM_STATUS_CHANGE, type, on, value1, value2, flag, value3);
+    if (aid == g_session.m_aid) {
+      this->scene->player->SendMsg(nullptr, AM_STATUS_CHANGE, type, on, value1, value2, flag, value3);
+    }
   }
 }
 
@@ -10602,6 +10597,11 @@ namespace {
     /* 0004 */ char name[24];
   };
 
+  struct ChatRoomMember {
+    std::string name;
+    int role;
+  };
+
   struct ChatRoomMemberListPacket {
     /* 0000 */ std::uint16_t packetType;
     /* 0002 */ std::int16_t length;
@@ -11067,16 +11067,16 @@ void CGameMode::ReceiveChatRoomMemberList(const unsigned char* data) {
   }
 
   const int count = static_cast<unsigned>(packet->length - sizeof(ChatRoomMemberListPacket)) / sizeof(ChatRoomMemberRecord);
-  std::list<std::pair<std::string, int>> members;
+  std::list<ChatRoomMember> members;
   const ChatRoomMemberRecord* records = reinterpret_cast<const ChatRoomMemberRecord*>(data + sizeof(ChatRoomMemberListPacket));
   for (int i = 0; i < count; ++i) {
     const ChatRoomMemberRecord* record = &records[i];
-    std::pair<std::string, int> member;
+    ChatRoomMember member;
     char name[25];
     name[24] = '\0';
     std::memcpy(name, record->name, sizeof(record->name));
-    member.first = name;
-    member.second = record->role;
+    member.name = name;
+    member.role = record->role;
     members.push_back(member);
   }
 
@@ -11084,8 +11084,8 @@ void CGameMode::ReceiveChatRoomMemberList(const unsigned char* data) {
   window->SendMsg(nullptr, UM_CLEARMEMBER, 0, 0, 0, 0);
   info.memberCount = static_cast<int>(members.size());
   window->SendMsg(nullptr, UM_SETINFO, reinterpret_cast<std::intptr_t>(&info), 0, 0, 0);
-  for (const std::pair<std::string, int>& member : members) {
-    window->SendMsg(nullptr, UM_ADDMEMBER, reinterpret_cast<std::intptr_t>(member.first.c_str()), member.second, 0, 0);
+  for (const ChatRoomMember& member : members) {
+    window->SendMsg(nullptr, UM_ADDMEMBER, reinterpret_cast<std::intptr_t>(member.name.c_str()), member.role, 0, 0);
   }
 
   this->chatRoom = info;
@@ -11560,7 +11560,7 @@ void CGameMode::ReceiveGuildBanList2(const unsigned char* data) {
 
       GuildInfo::Unknown00ECEntry entry;
       entry.characterId = record->characterId;
-      entry.name = LookupPlayerName(entry.characterId);
+      entry.name = LookupPlayerName(record->characterId);
       entry.reason = reason;
       if (entry.name.size() == 0) {
         entry.name = LookupMessage(MSI_NAMELESS_USER) + g_gameModeNamelessTag;
@@ -11582,9 +11582,8 @@ void CGameMode::ReceiveGuildBanList3(const unsigned char* data) {
   const std::int64_t count = (packet->length - static_cast<std::int64_t>(sizeof(PacketLengthHeader))) / static_cast<std::int64_t>(sizeof(GuildBanNamedRecord));
   guildInfo->bannedMembers.clear();
 
-  const GuildBanNamedRecord* records = reinterpret_cast<const GuildBanNamedRecord*>(packet + 1);
   for (int i = 0; i < count; ++i) {
-    const GuildBanNamedRecord* record = &records[i];
+    const GuildBanNamedRecord* record = reinterpret_cast<const GuildBanNamedRecord*>(packet + 1) + i;
     char reason[41];
     std::memcpy(reason, record->reason, sizeof(record->reason));
     reason[40] = '\0';
@@ -11597,7 +11596,7 @@ void CGameMode::ReceiveGuildBanList3(const unsigned char* data) {
       std::string name(record->name, record->name + sizeof(record->name));
       SetPlayerName(characterId, name.c_str());
     }
-    entry.name = LookupPlayerName(entry.characterId);
+    entry.name = LookupPlayerName(record->characterId);
     if (entry.name.size() == 0) {
       entry.name = LookupMessage(MSI_NAMELESS_USER) + g_gameModeNamelessTag;
     }
@@ -12314,7 +12313,7 @@ void CGameMode::ReceiveGuildMemberList3(const unsigned char* data) {
     if (member.characterId == g_session.m_gid) {
       member.name = g_session.DecodePlayerName();
     } else {
-      member.name = LookupPlayerName(member.characterId);
+      member.name = LookupPlayerName(record->characterId);
       if (member.name.size() == 0) {
         member.name = LookupMessage(MSI_NAMELESS_USER) + g_gameModeNamelessTag;
       }
@@ -12568,58 +12567,53 @@ void LaunchSkillCastEffect(CGameMode* mode, CGameActor* source, CGameActor* targ
 
   CEffect* effect;
   if (skillId == CD_FRAMEN) {
-    effect = g_effectMgr->Spawn(target->render.accountId, EF_NEW_PRAMEN_CAST, 0.0f, 0.0f, 0.0f, 0, -1, 0, 0);
-    if (effect) {
-      effect->SetLifeTime(delay);
+    effect = g_effectMgr->Spawn(target->render.accountId, EF_NEW_PRAMEN_CAST, vector3d{0.0f, 0.0f, 0.0f}, 0, -1, 0, 0);
+  } else {
+    const int delayFrames = delay / 16;
+    target->SendMsg(nullptr, AM_MAKE_MAGIC_TARGET, 0x3C, delayFrames, 0, 0, 0, 0);
+
+    switch (skillId) {
+    case CR_ACIDDEMONSTRATION:
+      mode->LaunchTargetEffect(EF_THROWITEM4, source, target, -1);
+      return;
+    case WL_SOULEXPANSION: {
+      const float speed = target->render.speed;
+      EffectLists* effects = g_effectMgr;
+      effect = effects->Spawn(target->render.accountId, EF_NEW_SOULEXPANSION_LOOP, vector3d{0.0f, 0.0f, 0.0f}, 0, -1, 0, 0);
+      const int lifeTime = static_cast<int>(speed * 150.0f + 200.0f) + delay;
+      if (effect) {
+        effect->SetLifeTime(lifeTime);
+      }
+      effects = g_effectMgr;
+      effect = effects->Spawn(target->render.accountId, EF_NEW_SOULEXPANSION_LOOP_BOTTOM, vector3d{0.0f, 0.0f, 0.0f}, 0, -1, 0, 0);
+      delay = lifeTime;
+      break;
     }
-    return;
+    case WL_JACKFROST:
+      target->SendMsg(nullptr, AM_DELETE_MAGIC_TARGET, 0, 0, 0, 0, 0, 0);
+      target->SendMsg(nullptr, AM_MAKE_MAGIC_TARGET, 0x5A8, delayFrames, 0, 0, 0, 0);
+      return;
+    case WL_CHAINLIGHTNING:
+      target->SendMsg(nullptr, AM_DELETE_MAGIC_TARGET, 0, 0, 0, 0, 0, 0);
+      g_effectMgr->Spawn(target->render.accountId, EF_NEW_CHAINLIGHTNING_LOCKON, vector3d{0.0f, 0.0f, 0.0f}, 0, -1, 0, 0);
+      return;
+    case RA_AIMEDBOLT:
+      target->SendMsg(nullptr, AM_DELETE_MAGIC_TARGET, 0, 0, 0, 0, 0, 0);
+      effect = g_effectMgr->Spawn(target->render.accountId, EF_NEW_AIMEDBOLT_TARGET_LOOP, vector3d{0.0f, 0.0f, 0.0f}, 0, -1, 0, 0);
+      break;
+    case NC_FLAMELAUNCHER:
+      if (CRagEffect* ragEffect = source->LaunchEffect(EF_FIRETHROW, vector3d{0.0f, 0.0f, 0.0f}, 0.0f)) {
+        vector3d position = target->render.position;
+        ragEffect->SendMsg(nullptr, AM_SETPOS, 0, reinterpret_cast<int>(&position), 0, 0, 0, 0);
+      }
+      return;
+    default:
+      return;
+    }
   }
 
-  const int delayFrames = delay / 16;
-  target->SendMsg(nullptr, AM_MAKE_MAGIC_TARGET, 0x3C, delayFrames, 0, 0, 0, 0);
-
-  switch (skillId) {
-  case CR_ACIDDEMONSTRATION:
-    mode->LaunchTargetEffect(EF_THROWITEM4, source, target, -1);
-    return;
-  case WL_SOULEXPANSION: {
-    const float speed = target->render.speed;
-    EffectLists* effects = g_effectMgr;
-    effect = effects->Spawn(target->render.accountId, EF_NEW_SOULEXPANSION_LOOP, vector3d{0.0f, 0.0f, 0.0f}, 0, -1, 0, 0);
-    const int duration = static_cast<int>(speed * g_fogAlphaPeak + 200.0f) + delay;
-    if (effect) {
-      effect->SetLifeTime(duration);
-    }
-    effects = g_effectMgr;
-    effect = effects->Spawn(target->render.accountId, EF_NEW_SOULEXPANSION_LOOP_BOTTOM, vector3d{0.0f, 0.0f, 0.0f}, 0, -1, 0, 0);
-    if (effect) {
-      effect->SetLifeTime(duration);
-    }
-    return;
-  }
-  case WL_JACKFROST:
-    target->SendMsg(nullptr, AM_DELETE_MAGIC_TARGET, 0, 0, 0, 0, 0, 0);
-    target->SendMsg(nullptr, AM_MAKE_MAGIC_TARGET, 0x5A8, delayFrames, 0, 0, 0, 0);
-    return;
-  case WL_CHAINLIGHTNING:
-    target->SendMsg(nullptr, AM_DELETE_MAGIC_TARGET, 0, 0, 0, 0, 0, 0);
-    g_effectMgr->Spawn(target->render.accountId, EF_NEW_CHAINLIGHTNING_LOCKON, vector3d{0.0f, 0.0f, 0.0f}, 0, -1, 0, 0);
-    return;
-  case RA_AIMEDBOLT:
-    target->SendMsg(nullptr, AM_DELETE_MAGIC_TARGET, 0, 0, 0, 0, 0, 0);
-    effect = g_effectMgr->Spawn(target->render.accountId, EF_NEW_AIMEDBOLT_TARGET_LOOP, 0.0f, 0.0f, 0.0f, 0, -1, 0, 0);
-    if (effect) {
-      effect->SetLifeTime(delay);
-    }
-    return;
-  case NC_FLAMELAUNCHER:
-    if (CRagEffect* ragEffect = source->LaunchEffect(EF_FIRETHROW, vector3d{0.0f, 0.0f, 0.0f}, 0.0f)) {
-      vector3d position = target->render.position;
-      ragEffect->SendMsg(nullptr, AM_SETPOS, 0, reinterpret_cast<int>(&position), 0, 0, 0, 0);
-    }
-    return;
-  default:
-    return;
+  if (effect) {
+    effect->SetLifeTime(delay);
   }
 }
 
@@ -13212,9 +13206,14 @@ namespace {
 // FUNCTION: fn_22210
 void CGameMode::ReceiveEquipItemResult(const unsigned char* packet) {
   const auto* p = reinterpret_cast<const PACKET_ZC_ACK_ADD_SWAP_EQUIPITEM*>(packet);
-  const std::uint16_t result = p->result;
-  if (result != ADD_SWAP_EQUIPITEM_SUCCESS) {
-    g_windowMgr.SendNotice(UIM_PUSHINTOCHATHISTORY, reinterpret_cast<std::intptr_t>(LookupMessage(result == ADD_SWAP_EQUIPITEM_NO_ITEM ? MSI_SWAP_EQUIPITEM_FAIL_NO_ITEM : MSI_SWAP_EQUIPITEM_CANNOT_ADD_ITEM)), 0xFF, 0, 0, 0);
+  switch (p->result) {
+  case ADD_SWAP_EQUIPITEM_SUCCESS:
+    break;
+  case ADD_SWAP_EQUIPITEM_NO_ITEM:
+    g_windowMgr.SendNotice(UIM_PUSHINTOCHATHISTORY, reinterpret_cast<std::intptr_t>(LookupMessage(MSI_SWAP_EQUIPITEM_FAIL_NO_ITEM)), 0xFF, 0, 0, 0);
+    return;
+  default:
+    g_windowMgr.SendNotice(UIM_PUSHINTOCHATHISTORY, reinterpret_cast<std::intptr_t>(LookupMessage(MSI_SWAP_EQUIPITEM_CANNOT_ADD_ITEM)), 0xFF, 0, 0, 0);
     return;
   }
 
@@ -13424,7 +13423,8 @@ static_assert(sizeof(MirrorSkillSpawnData) == 0x1C);
 // OFFSET: 0x00D60D70
 // FUNCTION: fn_21975
 void CGameMode::SpawnMirrorActor(std::uint32_t aid, std::uint32_t owner, short x, short y) {
-  if (owner == g_session.m_aid) {
+  volatile std::uint32_t& ownerRef = owner;
+  if (ownerRef == g_session.m_aid) {
     CGameActor* actor = this->scene->GetGameActorByAID(aid);
     if (!actor) {
       ActorStandEntry entry;
@@ -13468,7 +13468,7 @@ void CGameMode::SpawnMirrorActor(std::uint32_t aid, std::uint32_t owner, short x
 
   MirrorSkillSpawnData data;
   data.aid = aid;
-  data.owner = owner;
+  data.owner = ownerRef;
   data.type = UNT_SHINKIROU;
   data.x = x;
   data.y = y;
@@ -13850,10 +13850,10 @@ void CGameMode::ReceiveActorStandEntry(const unsigned char* data) {
       }
     }
   } else {
-    const short job = packet->job;
+    const int job = packet->job;
     CGameActor* created;
-    if ((JT_WARPNPC <= job && JT_MON_BEGIN > job) || (JT_MON_BEGIN < job && JT_MONSTER_LAST > job) ||
-        static_cast<std::uint16_t>(job - JT_EXTENDED_JOB_NAME_START) <= JT_EXTENDED_JOB_NAME_END - JT_EXTENDED_JOB_NAME_START - 1 ||
+    if ((JT_WARPNPC <= packet->job && JT_MON_BEGIN > packet->job) || (JT_MON_BEGIN < packet->job && JT_MONSTER_LAST > packet->job) ||
+        static_cast<std::uint16_t>(packet->job - JT_EXTENDED_JOB_NAME_START) <= JT_EXTENDED_JOB_NAME_END - JT_EXTENDED_JOB_NAME_START - 1 ||
         g_session.IsCompanionJob(job)) {
       if (g_session.IsHomunAid(packet->aid)) {
         g_session.homunAlive = 1;
@@ -13956,10 +13956,10 @@ void CGameMode::ReceiveActorStandEntryFont(const unsigned char* data) {
       }
     }
   } else {
-    const short job = packet->job;
+    const int job = packet->job;
     CGameActor* created;
-    if ((JT_WARPNPC <= job && JT_MON_BEGIN > job) || (JT_MON_BEGIN < job && JT_MONSTER_LAST > job) ||
-        static_cast<std::uint16_t>(job - JT_EXTENDED_JOB_NAME_START) <= JT_EXTENDED_JOB_NAME_END - JT_EXTENDED_JOB_NAME_START - 1 ||
+    if ((JT_WARPNPC <= packet->job && JT_MON_BEGIN > packet->job) || (JT_MON_BEGIN < packet->job && JT_MONSTER_LAST > packet->job) ||
+        static_cast<std::uint16_t>(packet->job - JT_EXTENDED_JOB_NAME_START) <= JT_EXTENDED_JOB_NAME_END - JT_EXTENDED_JOB_NAME_START - 1 ||
         g_session.IsCompanionJob(job)) {
       if (g_session.IsHomunAid(packet->aid)) {
         g_session.homunAlive = 1;
@@ -14086,10 +14086,10 @@ void CGameMode::ReceiveActorTypedEntry(const unsigned char* data) {
       }
     }
   } else {
-    const short job = packet->job;
+    const int job = packet->job;
     CGameActor* created;
-    if ((JT_WARPNPC <= job && JT_MON_BEGIN > job) || (JT_MON_BEGIN < job && JT_MONSTER_LAST > job) ||
-        static_cast<std::uint16_t>(job - JT_EXTENDED_JOB_NAME_START) <= JT_EXTENDED_JOB_NAME_END - JT_EXTENDED_JOB_NAME_START - 1 ||
+    if ((JT_WARPNPC <= packet->job && JT_MON_BEGIN > packet->job) || (JT_MON_BEGIN < packet->job && JT_MONSTER_LAST > packet->job) ||
+        static_cast<std::uint16_t>(packet->job - JT_EXTENDED_JOB_NAME_START) <= JT_EXTENDED_JOB_NAME_END - JT_EXTENDED_JOB_NAME_START - 1 ||
         g_session.IsCompanionJob(job) || packet->objectType == NPC_MERSOL_TYPE) {
       if (g_session.IsHomunAid(packet->aid)) {
         g_session.homunAlive = 1;
@@ -14183,7 +14183,8 @@ void CGameMode::ReceiveNpcStandEntry(const unsigned char* data) {
   entry.stateFlags = packet->effectState;
   entry.pkMode = packet->pkMode;
   entry.shieldAppearance = packet->shield;
-  entry.aid = packet->aid;
+  const std::uint32_t aid = packet->aid;
+  entry.aid = aid;
   entry.accessory2 = packet->accessory2;
   entry.accessory3 = packet->accessory3;
   entry.headPalette = packet->headPalette;
@@ -14191,7 +14192,7 @@ void CGameMode::ReceiveNpcStandEntry(const unsigned char* data) {
   entry.headDirection = packet->headDir;
   DecodePosDir(packet->posDir, &entry.cellX, &entry.cellY, &entry.direction);
 
-  CGameActor* actor = this->scene->GetGameActorByAID(entry.aid);
+  CGameActor* actor = this->scene->GetGameActorByAID(aid);
   if (actor) {
     const std::int64_t value = reinterpret_cast<std::intptr_t>(&entry);
     actor->SendMsg(nullptr, AM_STANDENTRY, value, 0, 0, 0, 0, 0);
@@ -14216,8 +14217,13 @@ void CGameMode::ReceiveNpcStandEntry(const unsigned char* data) {
     const int actorJob = actor->GetEffectiveJob(-1);
     if ((actorJob > JT_WARPNPC && actorJob < JT_MON_BEGIN) || (actorJob > JT_MON_BEGIN && actorJob < JT_MONSTER_LAST) ||
         static_cast<unsigned>(actorJob - JT_EXTENDED_JOB_NAME_START) <= JT_EXTENDED_JOB_NAME_END - JT_EXTENDED_JOB_NAME_START - 1u) {
-      const std::uint32_t guildId = (packet->accessory2 << 16) | packet->accessory3;
-      SetNpcGuild(actor, guildId, packet->shield);
+      const int accessory2 = packet->accessory2;
+      const int accessory3 = packet->accessory3;
+      const int guildVersion = packet->shield;
+      const std::uint32_t guildId = (accessory2 << 16) | accessory3;
+      if (guildId > 0) {
+        actor->SetGuildInfo(guildId, guildVersion);
+      }
     }
     actor->characterLevel = packet->actorFlags;
   }
@@ -14733,9 +14739,9 @@ void CGameMode::ReceiveActorMoveEntryOld(const unsigned char* data) {
       }
     }
   } else {
-    const short job = packet->job;
-    if ((JT_WARPNPC > job || JT_MON_BEGIN <= job) && (JT_MON_BEGIN >= job || JT_MONSTER_LAST <= job) &&
-        static_cast<unsigned short>(job - JT_EXTENDED_JOB_NAME_START) > JT_EXTENDED_JOB_NAME_END - JT_EXTENDED_JOB_NAME_START - 1 &&
+    const int job = packet->job;
+    if ((JT_WARPNPC > packet->job || JT_MON_BEGIN <= packet->job) && (JT_MON_BEGIN >= packet->job || JT_MONSTER_LAST <= packet->job) &&
+        static_cast<unsigned short>(packet->job - JT_EXTENDED_JOB_NAME_START) > JT_EXTENDED_JOB_NAME_END - JT_EXTENDED_JOB_NAME_START - 1 &&
         !g_session.IsCompanionJob(job)) {
       actor = new CPc;
     } else {
@@ -14879,9 +14885,9 @@ void CGameMode::ReceiveActorMoveEntryOld2(const unsigned char* data) {
       }
     }
   } else {
-    const short job = packet->job;
-    if ((JT_WARPNPC > job || JT_MON_BEGIN <= job) && (JT_MON_BEGIN >= job || JT_MONSTER_LAST <= job) &&
-        static_cast<unsigned short>(job - JT_EXTENDED_JOB_NAME_START) > JT_EXTENDED_JOB_NAME_END - JT_EXTENDED_JOB_NAME_START - 1 &&
+    const int job = packet->job;
+    if ((JT_WARPNPC > packet->job || JT_MON_BEGIN <= packet->job) && (JT_MON_BEGIN >= packet->job || JT_MONSTER_LAST <= packet->job) &&
+        static_cast<unsigned short>(packet->job - JT_EXTENDED_JOB_NAME_START) > JT_EXTENDED_JOB_NAME_END - JT_EXTENDED_JOB_NAME_START - 1 &&
         !g_session.IsCompanionJob(job) &&
         packet->objectType != NPC_MERSOL_TYPE) {
       actor = new CPc;
@@ -15143,9 +15149,9 @@ void CGameMode::ReceiveActorMoveEntryOld0(const unsigned char* data) {
       }
     }
   } else {
-    const short job = packet->job;
-    if ((JT_WARPNPC > job || JT_MON_BEGIN <= job) && (JT_MON_BEGIN >= job || JT_MONSTER_LAST <= job) &&
-        static_cast<unsigned short>(job - JT_EXTENDED_JOB_NAME_START) > JT_EXTENDED_JOB_NAME_END - JT_EXTENDED_JOB_NAME_START - 1 &&
+    const int job = packet->job;
+    if ((JT_WARPNPC > packet->job || JT_MON_BEGIN <= packet->job) && (JT_MON_BEGIN >= packet->job || JT_MONSTER_LAST <= packet->job) &&
+        static_cast<unsigned short>(packet->job - JT_EXTENDED_JOB_NAME_START) > JT_EXTENDED_JOB_NAME_END - JT_EXTENDED_JOB_NAME_START - 1 &&
         !g_session.IsCompanionJob(job)) {
       actor = new CPc;
     } else {
@@ -15402,6 +15408,7 @@ void CGameMode::ReceiveActorStandEntryLegacy(const unsigned char* data) {
   entry.effectState = packet->healthState;
   entry.bodyState = packet->bodyState;
   entry.stateFlags = packet->effectState;
+  entry.aid = packet->aid;
   entry.pkMode = packet->pkMode;
   entry.accessory2 = packet->accessory2;
   entry.accessory3 = packet->accessory3;
@@ -15412,7 +15419,6 @@ void CGameMode::ReceiveActorStandEntryLegacy(const unsigned char* data) {
   entry.honor = packet->honor;
   entry.shield = static_cast<int>(weapon >> 32);
   entry.virtue = packet->virtue;
-  entry.aid = packet->aid;
   entry.guildVersion = packet->guildVersion;
   entry.robe = packet->robe;
   if (packet->objectType == PC_TYPE) {
@@ -15732,9 +15738,9 @@ void CGameMode::ReceiveActorStandEntryOld(const unsigned char* data) {
     }
   } else {
     int isPc = 0;
-    const short job = packet->job;
-    if ((job < JT_WARPNPC || job >= JT_MON_BEGIN) && (job <= JT_MON_BEGIN || job >= JT_MONSTER_LAST) &&
-        static_cast<unsigned short>(job - JT_EXTENDED_JOB_NAME_START) > JT_EXTENDED_JOB_NAME_END - JT_EXTENDED_JOB_NAME_START - 1 &&
+    const int job = packet->job;
+    if ((packet->job < JT_WARPNPC || packet->job >= JT_MON_BEGIN) && (packet->job <= JT_MON_BEGIN || packet->job >= JT_MONSTER_LAST) &&
+        static_cast<unsigned short>(packet->job - JT_EXTENDED_JOB_NAME_START) > JT_EXTENDED_JOB_NAME_END - JT_EXTENDED_JOB_NAME_START - 1 &&
         !g_session.IsCompanionJob(job)) {
       isPc = 1;
       actor = new CPc;
@@ -15830,16 +15836,16 @@ void CGameMode::ReceiveActorStandEntryOld2(const unsigned char* data) {
   entry.headPalette = packet->headPalette;
   entry.bodyPalette = packet->bodyPalette;
   entry.headDirection = packet->headDir;
+  entry.aid = packet->aid;
   entry.guildId = packet->guildId;
   entry.guildVersion = packet->guildVersion;
   entry.honor = packet->honor;
   entry.virtue = packet->virtue;
   entry.shield = static_cast<int>(weapon >> 32);
-  entry.aid = packet->aid;
   DecodePosDir(packet->posDir, &entry.cellX, &entry.cellY, &entry.direction);
   entry.state = 0;
 
-  CGameActor* actor = this->scene->GetGameActorByAID(packet->aid);
+  CGameActor* actor = this->scene->GetGameActorByAID(entry.aid);
   if (actor) {
     if (entry.head == 0x2E) {
       if (g_session.petGid == packet->aid) {
@@ -15857,9 +15863,9 @@ void CGameMode::ReceiveActorStandEntryOld2(const unsigned char* data) {
     }
   } else {
     int isPc = 0;
-    const short job = packet->job;
-    if ((JT_WARPNPC > job || JT_MON_BEGIN <= job) && (JT_MON_BEGIN >= job || JT_MONSTER_LAST <= job) &&
-        static_cast<unsigned short>(job - JT_EXTENDED_JOB_NAME_START) > JT_EXTENDED_JOB_NAME_END - JT_EXTENDED_JOB_NAME_START - 1 &&
+    const int job = packet->job;
+    if ((JT_WARPNPC > packet->job || JT_MON_BEGIN <= packet->job) && (JT_MON_BEGIN >= packet->job || JT_MONSTER_LAST <= packet->job) &&
+        static_cast<unsigned short>(packet->job - JT_EXTENDED_JOB_NAME_START) > JT_EXTENDED_JOB_NAME_END - JT_EXTENDED_JOB_NAME_START - 1 &&
         !g_session.IsCompanionJob(job)) {
       isPc = 1;
       actor = new CPc;
@@ -15957,16 +15963,16 @@ void CGameMode::ReceiveActorStandEntryOld3(const unsigned char* data) {
   entry.headPalette = packet->headPalette;
   entry.bodyPalette = packet->bodyPalette;
   entry.headDirection = packet->headDir;
+  entry.aid = packet->aid;
   entry.guildId = packet->guildId;
   entry.guildVersion = packet->guildVersion;
   entry.honor = packet->honor;
   entry.virtue = packet->virtue;
   entry.shield = static_cast<int>(weapon >> 32);
-  entry.aid = packet->aid;
   DecodePosDir(packet->posDir, &entry.cellX, &entry.cellY, &entry.direction);
   entry.state = 0;
 
-  CGameActor* actor = this->scene->GetGameActorByAID(packet->aid);
+  CGameActor* actor = this->scene->GetGameActorByAID(entry.aid);
   if (actor) {
     actor->render.font = packet->font;
     actor->characterLevel = packet->level;
@@ -15985,9 +15991,9 @@ void CGameMode::ReceiveActorStandEntryOld3(const unsigned char* data) {
     }
   } else {
     int isPc = 0;
-    const short job = packet->job;
-    if ((JT_WARPNPC > job || JT_MON_BEGIN <= job) && (JT_MON_BEGIN >= job || JT_MONSTER_LAST <= job) &&
-        static_cast<unsigned short>(job - JT_EXTENDED_JOB_NAME_START) > JT_EXTENDED_JOB_NAME_END - JT_EXTENDED_JOB_NAME_START - 1 &&
+    const int job = packet->job;
+    if ((JT_WARPNPC > packet->job || JT_MON_BEGIN <= packet->job) && (JT_MON_BEGIN >= packet->job || JT_MONSTER_LAST <= packet->job) &&
+        static_cast<unsigned short>(packet->job - JT_EXTENDED_JOB_NAME_START) > JT_EXTENDED_JOB_NAME_END - JT_EXTENDED_JOB_NAME_START - 1 &&
         !g_session.IsCompanionJob(job)) {
       isPc = 1;
       actor = new CPc;
@@ -16118,9 +16124,9 @@ void CGameMode::ReceiveActorStandEntryOld0(const unsigned char* data) {
     actor->SendMsg(nullptr, AM_STANDENTRY, reinterpret_cast<int>(&entry), 0, 0, 0, 0, 0);
   } else {
     int isPc = 0;
-    const short job = packet->job;
-    if ((JT_WARPNPC > job || JT_MON_BEGIN <= job) && (JT_MON_BEGIN >= job || JT_MONSTER_LAST <= job) &&
-        static_cast<unsigned short>(job - JT_EXTENDED_JOB_NAME_START) > JT_EXTENDED_JOB_NAME_END - JT_EXTENDED_JOB_NAME_START - 1 &&
+    const int job = packet->job;
+    if ((JT_WARPNPC > packet->job || JT_MON_BEGIN <= packet->job) && (JT_MON_BEGIN >= packet->job || JT_MONSTER_LAST <= packet->job) &&
+        static_cast<unsigned short>(packet->job - JT_EXTENDED_JOB_NAME_START) > JT_EXTENDED_JOB_NAME_END - JT_EXTENDED_JOB_NAME_START - 1 &&
         !g_session.IsCompanionJob(job)) {
       isPc = 1;
       actor = new CPc;
@@ -16360,9 +16366,9 @@ void CGameMode::ReceiveActorStateEntryOld(const unsigned char* data) {
       }
     }
   } else {
-    const short job = packet->job;
-    if ((JT_WARPNPC > job || JT_MON_BEGIN <= job) && (JT_MON_BEGIN >= job || JT_MONSTER_LAST <= job) &&
-        static_cast<unsigned short>(job - JT_EXTENDED_JOB_NAME_START) > JT_EXTENDED_JOB_NAME_END - JT_EXTENDED_JOB_NAME_START - 1 &&
+    const int job = packet->job;
+    if ((JT_WARPNPC > packet->job || JT_MON_BEGIN <= packet->job) && (JT_MON_BEGIN >= packet->job || JT_MONSTER_LAST <= packet->job) &&
+        static_cast<unsigned short>(packet->job - JT_EXTENDED_JOB_NAME_START) > JT_EXTENDED_JOB_NAME_END - JT_EXTENDED_JOB_NAME_START - 1 &&
         !g_session.IsCompanionJob(job)) {
       actor = new CPc;
     } else {
@@ -17666,7 +17672,7 @@ void LaunchSkillActorEffect(CGameActor* actor, short x, short y, std::uint16_t s
       id = EF_NEW_ARMSCANNON_05_UP;
     } else if (angle >= g_cameraYawOffset && angle < g_angleDivisor) {
       id = EF_NEW_ARMSCANNON_01_UP;
-    } else if (angle >= g_angleDivisor && angle < g_cameraYawLimit270) {
+    } else if (angle >= g_angleDivisor && angle < 270.0f) {
       id = EF_NEW_ARMSCANNON_11_UP;
     } else {
       id = EF_NEW_ARMSCANNON_07_UP;
@@ -18488,7 +18494,7 @@ void CGameMode::ReceiveSkillUse(std::uint16_t skillId, int level, std::uint32_t 
   if (level < 1) {
     effectLevel = 1;
   } else if (level > 10) {
-    effectLevel = MG_SRECOVERY == skillId ? level : 10;
+    effectLevel = skillId != MG_SRECOVERY ? 10 : level;
   }
 
   switch (skillId) {
@@ -19837,7 +19843,7 @@ void CGameMode::ReceiveSkillUse(std::uint16_t skillId, int level, std::uint32_t 
         effectId = EF_NEW_WINDCUTTER_BOTTOM_05;
       } else if (angle >= g_cameraYawOffset && angle < g_angleDivisor) {
         effectId = EF_NEW_WINDCUTTER_BOTTOM_01;
-      } else if (angle >= g_angleDivisor && angle < g_cameraYawLimit270) {
+      } else if (angle >= g_angleDivisor && angle < 270.0f) {
         effectId = EF_NEW_WINDCUTTER_BOTTOM_05;
       } else {
         effectId = EF_NEW_WINDCUTTER_BOTTOM_01;
@@ -20451,18 +20457,12 @@ void CGameMode::ReceiveSkillUse(std::uint16_t skillId, int level, std::uint32_t 
     if (source != nullptr) {
       vector3d position = source->render.position;
       float scale = g_projectionDepthNumerator;
-      switch (effectLevel) {
-      case 1:
-      case 2:
+      if (effectLevel == 1 || effectLevel == 2) {
         scale = g_depthAverageHalf;
-        break;
-      case 3:
-      case 4:
-        scale = dword_1115448;
-        break;
-      case 5:
-        scale = g_earthDriveScaleLevel5;
-        break;
+      } else if (effectLevel == 3 || effectLevel == 4) {
+        scale = 0.7f;
+      } else if (effectLevel == 5) {
+        scale = 0.9f;
       }
       CEffect* effect = g_effectMgr->Spawn(0, EF_NEW_EARTHDRIVE, source->render.position.x, source->render.position.y, source->render.position.z, 0, -1, 0, 0);
       if (effect) {
@@ -21039,9 +21039,9 @@ void CGameMode::ReceiveSkillUse(std::uint16_t skillId, int level, std::uint32_t 
   case MT_AXE_STOMP: {
     float scale = g_projectionDepthNumerator;
     if (level == 1 || level == 2) {
-      scale = dword_1115448;
+      scale = 0.7f;
     } else if (level == 5) {
-      scale = g_effectIconMidRadius;
+      scale = 1.2f;
     }
     if (source != nullptr) {
       CEffect* effect = g_effectMgr->Spawn(source->render.accountId, EF_NEW_AXE_STOMP_BOTTOM, vector3d{0.0f, 0.0f, 0.0f}, 0, -1, 0, 0);
@@ -22028,7 +22028,7 @@ struct PACKET_ZC_USE_SKILL {
   /* 0004 */ std::int16_t level;
   /* 0006 */ std::uint32_t targetId;
   /* 000A */ std::uint32_t sourceId;
-  /* 000E */ unsigned char result;
+  /* 000E */ bool result;
 };
 
 struct PACKET_ZC_WARPLIST {
@@ -22610,7 +22610,7 @@ struct PACKET_ZC_OPEN_UI_ASSISTANT_BUYING {
 struct PACKET_ZC_CONFIG_NOTIFY2 {
   /* 0000 */ std::int16_t packetType;
   /* 0002 */ unsigned char type;
-  /* 0003 */ unsigned char flag;
+  /* 0003 */ bool flag;
 };
 
 struct PACKET_ZC_ACK_RANDOM_UPGRADE_ITEM {
@@ -22632,7 +22632,7 @@ struct PACKET_ZC_SET_CLAIRVOYANCE {
 struct PACKET_ZC_SPLIT_SEND_ITEMLIST_RESULT {
   /* 0000 */ std::int16_t packetType;
   /* 0002 */ unsigned char type;
-  /* 0003 */ unsigned char result;
+  /* 0003 */ bool result;
 };
 
 struct PACKET_ZC_CHANGE_AGIT_OWNER {
@@ -22823,14 +22823,14 @@ struct PACKET_ZC_OPEN_UI_ASSISTANT_VENDING {
 struct PACKET_ZC_CONFIG_NOTIFY3 {
   /* 0000 */ std::int16_t packetType;
   /* 0002 */ unsigned char type;
-  /* 0003 */ unsigned char flag;
-  /* 0004 */ unsigned char value;
+  /* 0003 */ bool flag;
+  /* 0004 */ bool value;
 };
 
 struct PACKET_ZC_REPUTE_INFO {
   /* 0000 */ std::int16_t packetType;
   /* 0002 */ std::int16_t length;
-  /* 0004 */ unsigned char success;
+  /* 0004 */ bool success;
 };
 
 struct PACKET_ZC_ADVANCED_STATUS_CHANGE_ACK {
@@ -22853,7 +22853,7 @@ struct PACKET_ZC_BROADCAST_ITEMREFINING_RESULT {
   /* 0002 */ char name[24];
   /* 001A */ int itemId;
   /* 001E */ unsigned char refine;
-  /* 001F */ unsigned char result;
+  /* 001F */ bool result;
 };
 
 struct PACKET_ZC_RODEX_BLOCK_RECEIVE {
@@ -22895,9 +22895,9 @@ struct PACKET_ZC_RUNE_REWARD_RESULT {
 struct PACKET_ZC_CONFIG_NOTIFY4 {
   /* 0000 */ std::int16_t packetType;
   /* 0002 */ unsigned char type;
-  /* 0003 */ unsigned char flag;
-  /* 0004 */ unsigned char value;
-  /* 0005 */ unsigned char option;
+  /* 0003 */ bool flag;
+  /* 0004 */ bool value;
+  /* 0005 */ bool option;
 };
 
 struct PACKET_ZC_USE_SKILL2 {
@@ -22906,7 +22906,7 @@ struct PACKET_ZC_USE_SKILL2 {
   /* 0004 */ int level;
   /* 0008 */ std::uint32_t targetId;
   /* 000C */ std::uint32_t sourceId;
-  /* 0010 */ unsigned char result;
+  /* 0010 */ bool result;
 };
 
 struct PACKET_ZC_ACH_LIST {
@@ -22948,9 +22948,9 @@ struct PACKET_ZC_BROADCAST_ITEMREFINING_RESULT2 {
 struct PACKET_ZC_CONFIG_NOTIFY5 {
   /* 0000 */ std::int16_t packetType;
   /* 0002 */ unsigned char type;
-  /* 0003 */ unsigned char flag;
-  /* 0004 */ unsigned char value;
-  /* 0005 */ unsigned char option;
+  /* 0003 */ bool flag;
+  /* 0004 */ bool value;
+  /* 0005 */ bool option;
   /* 0006 */ int remaining;
 };
 
@@ -23506,6 +23506,25 @@ bool CGameMode::ReceiveKoeROPlayerMove(const unsigned char* data) {
 }
 #endif
 
+// OFFSET: 0x00D08080
+// FUNCTION: fn_47704
+void CGameMode::ReceiveNotifyHpToGroupmR2(const unsigned char* packet) {
+  const auto* p = reinterpret_cast<const PACKET_ZC_NOTIFY_HP_TO_GROUPM_R2*>(packet);
+  if (g_session.IsCompanionAid(p->aid)) {
+    return;
+  }
+  if (CRenderObject* actor = this->scene->GetGameActorByAID(p->aid)) {
+    actor->SendMsg(nullptr, AM_UPDATEGAGE, p->hp, p->maxHp, 0, 0, 0, 0);
+  }
+}
+
+// OFFSET: 0x00D080E0
+// FUNCTION: fn_47705
+void __stdcall ProcessVendingSalePacket(const unsigned char* packet) {
+  const PACKET_ZC_DELETEITEM_FROM_MCSTORE2& p = *reinterpret_cast<const PACKET_ZC_DELETEITEM_FROM_MCSTORE2*>(packet);
+  ProcessVendingSale(p.time, p.index, p.amount, p.totalPrice, p.price);
+}
+
 // OFFSET: 0x00D08910
 // FUNCTION: fn_21595
 void CGameMode::ProcessIncomingPackets() {
@@ -23518,10 +23537,10 @@ void CGameMode::ProcessIncomingPackets() {
         BroadcastBalloonMessage message;
         {
           std::string text = FormatOwnedString(OBFUSCATE_TEXT("%d 시간이 경과했습니다.", 0xD97D5DBDBB2F2709ULL), elapsedHours);
-          message.lines.emplace_back(text, color);
+          message.lines.emplace_back(text, std::uint32_t{color});
         }
-        const char* warning = OBFUSCATE_TEXT("과도한 게임이용은 정상적인 일상생활에 지장을 줄 수 있습니다.", 0xBF2B4B31397FF5A7ULL);
-        message.lines.emplace_back(warning, color);
+        OBFUSCATE_DECLARE("과도한 게임이용은 정상적인 일상생활에 지장을 줄 수 있습니다.", 0xBF2B4B31397FF5A7ULL, warning);
+        message.lines.emplace_back(warning.Text(), color);
         balloon->AddMessage(0, message);
       }
       g_playTimeNoticeHours = elapsedHours;
@@ -23916,17 +23935,17 @@ void CGameMode::ProcessIncomingPackets() {
     }
     case ID_ZC_CHANGE_DIRECTION: {
       const ActorDirectionPacket *packet = reinterpret_cast<const ActorDirectionPacket *>(g_gameModePacketBuffer);
-      CRenderObject *actor;
       if (packet->aid == g_session.m_aid) {
-        actor = this->scene->player;
+        CPlayer *player = this->scene->player;
+        player->render.angle = static_cast<float>(45 * (packet->direction + 4));
+        player->SendMsg(nullptr, AM_SET_HEAD_DIR, packet->headDirection, 0, 0, 0, 0, 0);
       } else {
-        actor = this->scene->GetGameActorByAID(packet->aid);
-        if (!actor) {
-          break;
+        CGameActor *actor = this->scene->GetGameActorByAID(packet->aid);
+        if (actor) {
+          actor->render.angle = static_cast<float>(45 * (packet->direction + 4));
+          actor->SendMsg(nullptr, AM_SET_HEAD_DIR, packet->headDirection, 0, 0, 0, 0, 0);
         }
       }
-      actor->render.angle = static_cast<float>(45 * (packet->direction + 4));
-      actor->SendMsg(nullptr, AM_SET_HEAD_DIR, packet->headDirection, 0, 0, 0, 0, 0);
       break;
     }
     case ID_ZC_REASSEMBLY_AUTH73: {
@@ -24263,12 +24282,12 @@ void CGameMode::ProcessIncomingPackets() {
           g_session.petEggIndex = item.identity[1];
         }
 
-        if (item.identity[3] == 0) {
-          g_session.AddInventoryItem(item, 0);
-          g_session.UpdateInventoryItem(item, 0);
-        } else {
+        if (item.identity[3] != 0) {
           char equipped = 1;
           g_session.EquipInventoryItem(item, &equipped);
+        } else {
+          g_session.AddInventoryItem(item, 0);
+          g_session.UpdateInventoryItem(item, 0);
         }
       }
       RefreshItemWindows(&g_windowMgr);
@@ -24554,8 +24573,8 @@ void CGameMode::ProcessIncomingPackets() {
       break;
     case ID_ZC_CLOSE_DIALOG2:
       this->ReceiveNpcDialogEnd(g_gameModePacketBuffer);
-      this->miniMapTooltipId = ILLUSTRATION_CLEAR;
-      this->miniMapTooltipText.assign("", 0);
+      this->miniMapIllustration.id = ILLUSTRATION_CLEAR;
+      this->miniMapIllustration.text.assign("", 0);
       g_windowMgr.CloseWindow(WID_ILLUSTWND);
       g_windowMgr.RestoreHiddenWindows();
       this->miniMapTooltipWindows.clear();
@@ -25810,11 +25829,13 @@ void CGameMode::ProcessIncomingPackets() {
       while (it != this->spriteMirrorActorIds.end() && *it != aid) {
         ++it;
       }
-      if (it == this->spriteMirrorActorIds.end()) {
+      if (it != this->spriteMirrorActorIds.end()) {
+        if (this->scene->RemoveItem(aid) == true) {
+          this->SendMsg(MM_DELETEREGISTERPOS, aid, 0, 0, 0);
+          this->spriteMirrorActorIds.erase(it);
+        }
+      } else {
         this->scene->RemoveSkill(aid);
-      } else if (this->scene->RemoveItem(aid) == true) {
-        this->SendMsg(MM_DELETEREGISTERPOS, aid, 0, 0, 0);
-        this->spriteMirrorActorIds.erase(it);
       }
       break;
     }
@@ -25835,17 +25856,14 @@ void CGameMode::ProcessIncomingPackets() {
       act.damage2 = 0;
       act.attackMT = 432;
       act.attackedMT = 288;
-      CRenderObject *actor;
       if (packet->sourceAid == g_session.m_aid) {
-        actor = this->scene->player;
+        this->scene->player->SendMsg(nullptr, AM_ACTION, reinterpret_cast<int>(&act), 0, 0, 0, 0, 0);
       } else {
-        actor = this->scene->GetGameActorByAID(packet->sourceAid);
-        if (!actor) {
-          break;
+        CGameActor *actor = this->scene->GetGameActorByAID(packet->sourceAid);
+        if (actor) {
+          actor->SendMsg(nullptr, AM_ACTION, reinterpret_cast<int>(&act), 0, 0, 0, 0, 0);
         }
       }
-      const int actAddress = reinterpret_cast<int>(&act);
-      actor->SendMsg(nullptr, AM_ACTION, actAddress, 0, 0, 0, 0, 0);
       break;
     }
     case ID_ZC_NOTIFY_SKILL_POSITION:
@@ -26059,9 +26077,12 @@ void CGameMode::ProcessIncomingPackets() {
     case ID_ZC_OPENSTORE: {
       const auto* packet = reinterpret_cast<const PACKET_ZC_OPENSTORE*>(g_gameModePacketBuffer);
       CGameMode *mode = g_modeMgr.GetGameMode();
-      if (mode && mode->drag.source != DRAG_NONE) {
-        this->SendMsg(MM_REQ_CLOSESTORE, 0, 0, 0, 0);
-        break;
+      if (mode) {
+        const ModeDragState* drag = &mode->drag;
+        if (drag && drag->source) {
+          this->SendMsg(MM_REQ_CLOSESTORE, 0, 0, 0, 0);
+          break;
+        }
       }
 
       const int slots = packet->slots;
@@ -26939,7 +26960,20 @@ void CGameMode::ProcessIncomingPackets() {
       auto* packet = reinterpret_cast<PACKET_ZC_PROPERTY_PET*>(g_gameModePacketBuffer);
       g_session.petJob = packet->job;
       std::int16_t &value = packet->level;
-      if (value >= 10000) {
+      if (value < 10000) {
+        sprintf(g_session.petName, packet->name);
+        g_session.petPreviousHunger = g_session.petHunger;
+        g_session.petHunger = packet->fullness;
+        g_session.m_petFriendly = packet->relationship;
+        g_session.petAccessory = packet->itemId;
+        if (UIPetInfoWnd *window = g_windowMgr.petInfoWnd) {
+          window->UpdateFriendlyGauge();
+          window->nameEdit->SetText(g_session.petName);
+          window->Invalidate();
+        }
+        g_session.m_petNameModified = packet->modified;
+        g_session.petLevel = value;
+      } else {
         value -= 10000;
         if (UIItemCollectionWnd *window = static_cast<UIItemCollectionWnd *>(g_windowMgr.EnsureWindow(WID_ITEMCOLLECTIONWND))) {
           window->m_petLevel = value;
@@ -26950,21 +26984,7 @@ void CGameMode::ProcessIncomingPackets() {
           sprintf(reinterpret_cast<char *>(window->m_petName), packet->name);
           window->SendMsg(nullptr, UM_SETTEXT, 0, 0, 0, 0);
         }
-        break;
       }
-
-      sprintf(g_session.petName, packet->name);
-      g_session.petPreviousHunger = g_session.petHunger;
-      g_session.petHunger = packet->fullness;
-      g_session.m_petFriendly = packet->relationship;
-      g_session.petAccessory = packet->itemId;
-      if (UIPetInfoWnd *window = g_windowMgr.petInfoWnd) {
-        window->UpdateFriendlyGauge();
-        window->nameEdit->SetText(g_session.petName);
-        window->Invalidate();
-      }
-      g_session.m_petNameModified = packet->modified;
-      g_session.petLevel = value;
       break;
     }
     case ID_ZC_FEED_PET:

@@ -1028,26 +1028,26 @@ void CUIBasicButton::LoadSkin(bool resolveSkin) {
   bool skin = resolveSkin;
   int index = 0;
   auto& leftImagesRef = this->leftImages;
-  leftImagesRef[index] = CResPtr<CBitmapRes>(this->LoadBitmapResource("유저인터페이스\\basic_interface\\btn_out_left.bmp", skin));
+  leftImagesRef[std::move(index)] = CResPtr<CBitmapRes>(this->LoadBitmapResource("유저인터페이스\\basic_interface\\btn_out_left.bmp", skin));
   index = 1;
-  leftImagesRef[index] = CResPtr<CBitmapRes>(this->LoadBitmapResource("유저인터페이스\\basic_interface\\btn_press_left.bmp", skin));
+  leftImagesRef[std::move(index)] = CResPtr<CBitmapRes>(this->LoadBitmapResource("유저인터페이스\\basic_interface\\btn_press_left.bmp", skin));
   index = 2;
-  leftImagesRef[index] = CResPtr<CBitmapRes>(this->LoadBitmapResource("유저인터페이스\\basic_interface\\btn_over_left.bmp", skin));
+  leftImagesRef[std::move(index)] = CResPtr<CBitmapRes>(this->LoadBitmapResource("유저인터페이스\\basic_interface\\btn_over_left.bmp", skin));
   this->disabledLeft = CResPtr<CBitmapRes>(this->LoadBitmapResource("유저인터페이스\\basic_interface\\btn_disable_left.bmp", skin));
   auto& middleImagesRef = this->middleImages;
   index = 0;
-  middleImagesRef[index] = CResPtr<CBitmapRes>(this->LoadBitmapResource("유저인터페이스\\basic_interface\\btn_out_mid.bmp", skin));
+  middleImagesRef[std::move(index)] = CResPtr<CBitmapRes>(this->LoadBitmapResource("유저인터페이스\\basic_interface\\btn_out_mid.bmp", skin));
   {
     std::string name;
     index = 1;
     name = "유저인터페이스\\basic_interface\\btn_press_mid.bmp";
-    middleImagesRef[index] = CResPtr<CBitmapRes>(this->LoadBitmapResource(name, skin));
+    middleImagesRef[std::move(index)] = CResPtr<CBitmapRes>(this->LoadBitmapResource(name, skin));
   }
   {
     std::string name;
     name = "유저인터페이스\\basic_interface\\btn_over_mid.bmp";
     index = 2;
-    middleImagesRef[index] = CResPtr<CBitmapRes>(this->LoadBitmapResource(name, skin));
+    middleImagesRef[std::move(index)] = CResPtr<CBitmapRes>(this->LoadBitmapResource(name, skin));
   }
   {
     std::string name;
@@ -1059,19 +1059,19 @@ void CUIBasicButton::LoadSkin(bool resolveSkin) {
     std::string name;
     name = "유저인터페이스\\basic_interface\\btn_out_right.bmp";
     index = 0;
-    rightImagesRef[index] = CResPtr<CBitmapRes>(this->LoadBitmapResource(name, skin));
+    rightImagesRef[std::move(index)] = CResPtr<CBitmapRes>(this->LoadBitmapResource(name, skin));
   }
   {
     std::string name;
     name = "유저인터페이스\\basic_interface\\btn_press_right.bmp";
     index = 1;
-    rightImagesRef[index] = CResPtr<CBitmapRes>(this->LoadBitmapResource(name, skin));
+    rightImagesRef[std::move(index)] = CResPtr<CBitmapRes>(this->LoadBitmapResource(name, skin));
   }
   {
     std::string name;
     name = "유저인터페이스\\basic_interface\\btn_over_right.bmp";
     index = 2;
-    rightImagesRef[index] = CResPtr<CBitmapRes>(this->LoadBitmapResource(name, skin));
+    rightImagesRef[std::move(index)] = CResPtr<CBitmapRes>(this->LoadBitmapResource(name, skin));
   }
   {
     const std::string name("유저인터페이스\\basic_interface\\btn_disable_right.bmp");
@@ -1575,24 +1575,22 @@ void CUIImageButton::SetImages(const std::string& normal, const std::string& hov
 // OFFSET: 0x009E31B0
 // FUNCTION: fn_14411
 void CUICheckBox::Paint() {
-  int checkedState;
-  const int* key;
+  const auto drawState = [this](const int& state) {
+    const auto& images = this->images;
+    const auto found = images.find(state);
+    if (found != images.end() && found->second) {
+      this->DrawBitmap(0, 0, found->second, false);
+    }
+  };
+
   if (this->checked) {
-    checkedState = 1;
-    key = &checkedState;
+    drawState(1);
   } else if (this->disabled) {
     if (this->disabledImage) {
       this->DrawBitmap(0, 0, this->disabledImage, false);
     }
-    return;
   } else {
-    key = &this->state;
-  }
-
-  const std::map<int, CResPtr<CBitmapRes>>& images = this->images;
-  const auto found = images.find(*key);
-  if (found != images.end() && found->second) {
-    this->DrawBitmap(0, 0, found->second, false);
+    drawState(this->state);
   }
 }
 
@@ -3642,18 +3640,16 @@ void CUIRegisterMgr::Load() {
     if (script.Execute(data.c_str(), data.size()) && script.Load(g_uiInfoScriptPath, true, false)) {
       for (const auto& entry : this->entries) {
         bool available = false;
-        int x = 0;
-        int y = 0;
-        script.Call("GetWindowPos", "d>bdd", entry.first, &available, &x, &y);
+        POINT position{};
+        script.Call("GetWindowPos", "d>bdd", entry.first, &available, &position.x, &position.y);
         if (available) {
-          this->windowPositions[entry.first] = POINT{x, y};
+          this->windowPositions[entry.first] = position;
         }
 
-        int width = 0;
-        int height = 0;
-        script.Call("GetWindowSize", "d>bdd", entry.first, &available, &width, &height);
+        SIZE size{};
+        script.Call("GetWindowSize", "d>bdd", entry.first, &available, &size.cx, &size.cy);
         if (available) {
-          this->windowSizes[entry.first] = SIZE{width, height};
+          this->windowSizes[entry.first] = size;
         }
       }
     }

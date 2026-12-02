@@ -137,8 +137,8 @@ void UIRPData::DrawNamed(int x, int y, std::string name, std::uint32_t color, in
   const int textureWidth = texture->TextureWidth();
   const int textureHeight = texture->TextureHeight();
   primitive->quad[0].y = static_cast<float>(y);
-  primitive->quad[0].u = g_textureOffsetX / static_cast<float>(textureWidth);
   primitive->quad[0].x = static_cast<float>(x);
+  primitive->quad[0].u = g_textureOffsetX / static_cast<float>(textureWidth);
   primitive->quad[0].v = g_textureOffsetY / static_cast<float>(textureHeight);
   primitive->quad[1].x = static_cast<float>(x + width);
   primitive->quad[1].y = static_cast<float>(y);
@@ -201,7 +201,7 @@ void UIRPData::DrawNamedScaledRegion(float x, float y, std::string name, std::ui
   }
 
   const unsigned backingWidth = texture->TextureWidth();
-  const float scale = g_fireflyArcLength / scalePercent;
+  const float scale = 100.0f / scalePercent;
   const float textureWidth = static_cast<float>(backingWidth);
   const float textureHeight = static_cast<float>(texture->TextureHeight());
 
