@@ -1343,6 +1343,9 @@ void CGameActor::SendMsg(CGameObject* sender, std::int64_t message, std::int64_t
       break;
     }
     effect = mode->SpawnDamageMsgEffect(&this->render.position, static_cast<int>(b), this->render.accountId);
+    if (!effect) {
+      break;
+    }
     this->msgEffectList.push_back(std::move(effect));
     effect->SendMsg(this, AM_SET_MASTER_POINTER, 0, 0, 0, 0, 0, 0);
     ++this->damageNumberCount;
@@ -1353,6 +1356,9 @@ void CGameActor::SendMsg(CGameObject* sender, std::int64_t message, std::int64_t
     break;
   case AM_MAKE_LUCKY: {
     effect = mode->SpawnMsgEffect(MAKETYPE_LUCKY_EFFECT, &this->render.position, this->render.accountId, true);
+    if (!effect) {
+      break;
+    }
     this->msgEffectList.push_back(std::move(effect));
     effect->SendMsg(this, AM_SET_MASTER_POINTER, 0, 0, 0, 0, 0, 0);
     break;
@@ -1611,6 +1617,9 @@ void CGameActor::SendMsg(CGameObject* sender, std::int64_t message, std::int64_t
       break;
     }
     effect = mode->SpawnMsgEffect(MAKETYPE_ANGELUS_EFFECT, &this->render.position, this->render.accountId, true);
+    if (!effect) {
+      break;
+    }
     this->msgEffectList.push_back(std::move(effect));
     effect->SendMsg(this, AM_SET_MASTER_POINTER, 0, 0, 0, 0, 0, 0);
     this->statusEffects[8] = effect;
@@ -1627,6 +1636,9 @@ void CGameActor::SendMsg(CGameObject* sender, std::int64_t message, std::int64_t
       break;
     }
     effect = mode->SpawnMsgEffect(MAKETYPE_CRUSIS_EFFECT, &this->render.position, this->render.accountId, true);
+    if (!effect) {
+      break;
+    }
     this->msgEffectList.push_back(std::move(effect));
     effect->SendMsg(this, AM_SET_MASTER_POINTER, 0, 0, 0, 0, 0, 0);
     this->statusEffects[9] = effect;
@@ -1652,12 +1664,18 @@ void CGameActor::SendMsg(CGameObject* sender, std::int64_t message, std::int64_t
   }
   case AM_MAKE_CRITICAL_EFFECT: {
     effect = mode->SpawnMsgEffect(MAKETYPE_CRITICAL_EFFECT, &this->render.position, this->render.accountId, true);
+    if (!effect) {
+      break;
+    }
     this->msgEffectList.push_back(std::move(effect));
     effect->SendMsg(this, AM_SET_MASTER_POINTER, 0, 0, 0, 0, 0, 0);
     break;
   }
   case AM_MAKE_BLUE_EFFECT: {
     effect = mode->SpawnMsgEffect(MAKETYPE_BLUE_EFFECT, &this->render.position, this->render.accountId, true);
+    if (!effect) {
+      break;
+    }
     this->msgEffectList.push_back(std::move(effect));
     effect->SendMsg(this, AM_SET_MASTER_POINTER, 0, 0, 0, 0, 0, 0);
     break;

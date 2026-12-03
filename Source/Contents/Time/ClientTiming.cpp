@@ -1,6 +1,10 @@
 #include "UI/Window/UIEnums.h"
 #include "UI/Window/WindowId.h"
 #include "Client/Application/ApplicationWindow.h"
+#ifdef KOERO_LEGACY
+#include "Client/Application/KoeRODiagnostics.h"
+#include "Resource/ResourceMgr.h"
+#endif
 #include "Client/Session/Session.h"
 #include "Contents/Achievement/AchievementMgr.h"
 #include "Contents/Configuration/ServiceConfiguration.h"
@@ -795,6 +799,27 @@ std::uint32_t CSession::SyncServerTime(std::uint32_t serverTime) {
 // OFFSET: 0x00DE4D80
 // FUNCTION: fn_23490
 void CSession::LoadDamageSkinSettings() {
+#ifdef KOERO_LEGACY
+  // These CP949 names are the classic combat resources in KoeRO2.exe.
+  constexpr auto digits = "\xc0\xcc\xc6\xd1\xc6\xae\\\xbc\xfd\xc0\xda";
+  constexpr auto messages = "\xc0\xcc\xc6\xd1\xc6\xae\\msg";
+  constexpr auto blue = "\xc0\xcc\xc6\xd1\xc6\xae\\bluemsg";
+  auto& resources = ResourceMgr::Instance();
+  const auto load = [&resources](const std::string& path) {
+    return resources.Exists(path.c_str()) && resources.Load(path.c_str()) != nullptr;
+  };
+  const auto loadPair = [&load](const char* base) {
+    return load(std::string(base) + ".spr") && load(std::string(base) + ".act");
+  };
+  this->m_damageResourceName = loadPair(digits) ? digits : "";
+  this->damageSpriteName = loadPair(messages) ? messages : "";
+  this->damageSkinAuxiliaryName = !this->damageSpriteName.empty() && load(std::string(blue) + ".spr") ? blue : "";
+  this->m_damageSkinIndex = 0;
+  this->m_damageSkinMode = 0;
+  this->m_damageMillionUnit = 0;
+  LogKoeROPhase(!this->m_damageResourceName.empty() && !this->damageSpriteName.empty() && !this->damageSkinAuxiliaryName.empty()
+      ? "world-classic-damage-resources-loaded" : "world-classic-damage-resources-incomplete");
+#else
   g_session.m_hotkeyScript->Call("GetDamageSkinSize", ">d", &this->damageSkinCount);
   if (this->m_damageSkinIndex < 0 || this->m_damageSkinIndex >= this->damageSkinCount) {
     this->m_damageSkinIndex = 0;
@@ -817,6 +842,7 @@ void CSession::LoadDamageSkinSettings() {
     this->damageSkinAuxiliaryName = damageSkinAuxiliaryName;
   }
   g_session.m_hotkeyScript->Call("GetDamageMillionUnit", "d>d", this->m_damageSkinIndex, &this->m_damageMillionUnit);
+#endif
 }
 
 // OFFSET: 0x00DE53C0

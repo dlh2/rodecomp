@@ -4759,6 +4759,11 @@ bool C3dGrannyGameActor::OnProcess() {
 // OFFSET: 0x00CC9F20
 // FUNCTION: fn_21195
 void CGameActor::SpawnDamageDigits(int, int damage, std::uint32_t color, int type) {
+#ifdef KOERO_LEGACY
+  if (g_session.m_damageResourceName.empty()) {
+    return;
+  }
+#endif
   const int value = damage >= 0 ? damage : 0;
   std::vector<std::uint32_t> digits;
   int remaining = value;

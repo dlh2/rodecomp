@@ -23489,6 +23489,14 @@ static_assert(sizeof(PACKET_ZC_AUTOSPELLLIST) == 0x1E);
 }
 
 #ifdef KOERO_LEGACY
+bool CGameMode::ReceiveKoeROActorAction(const unsigned char* data) {
+  ActorActionPacket packet;
+  std::memcpy(&packet, data, sizeof(packet));
+  this->ReceiveActorAction(packet.sourceAid, packet.targetAid, packet.tick, packet.attackMT,
+                           packet.attackedMT, packet.damage, packet.count, packet.type, packet.damage2, 0);
+  return packet.sourceAid == g_session.m_aid;
+}
+
 bool CGameMode::ReceiveKoeROPlayerMove(const unsigned char* data) {
   PACKET_ZC_NOTIFY_PLAYERMOVE packet;
   std::memcpy(&packet, data, sizeof(packet));

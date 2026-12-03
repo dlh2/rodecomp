@@ -43,6 +43,12 @@
 #include <vector>
 
 namespace {
+std::uint64_t KoeROPacketPadding() {
+  return static_cast<unsigned>(std::rand()) |
+      (static_cast<std::uint64_t>(std::rand()) << 15) |
+      (static_cast<std::uint64_t>(std::rand()) << 30);
+}
+
 class KoeRONpcTextContext {
 public:
   KoeRONpcTextContext()
@@ -119,6 +125,7 @@ public:
     view.distance = view.desiredDistance = g_outdoorCameraDistance;
     g_session.SetPlayerPosition(column, row, g_session.m_playerDir);
     this->LoadPlayerSprite();
+    g_session.LoadDamageSkinSettings();
     if (this->mapSessionOpen) {
       g_session.strengthBonus = 0;
       g_session.agilityBonus = 0;
@@ -172,7 +179,7 @@ public:
     if (!dialogOpen && mouseHandled == 0 && this->mapSessionOpen && this->inspectMapPackets && this->displayed &&
         GetForegroundWindow() == hWnd &&
         (g_mouse.buttons[0] == MOUSE_BUTTON_PRESSED || g_mouse.buttons[0] == MOUSE_BUTTON_DOUBLE_CLICKED)) {
-      if (!this->ContactNpc()) {
+      if (!this->InteractWithActor()) {
         this->RequestMove();
       }
     }
@@ -280,13 +287,29 @@ private:
     }
   }
 
-  bool ContactNpc() {
+  bool InteractWithActor() {
     const auto* pick = g_actorPickNode.Pick(vector2d(static_cast<float>(g_mouse.x), static_cast<float>(g_mouse.y)));
-    if (!pick || pick->job == JT_WARPNPC || !g_session.IsNpcJob(pick->job) ||
-        !this->scene->GetGameActorByAID(pick->accountId)) {
+    if (!pick) {
       return false;
     }
-    this->SendNpcAction(ID_CZ_CONTACTNPC, pick->accountId, 1, "world-npc-contact-queued");
+    const auto* actor = this->scene->GetGameActorByAID(pick->accountId);
+    if (!actor || pick->job == JT_WARPNPC) {
+      return false;
+    }
+    if (g_session.IsNpcJob(pick->job)) {
+      this->SendNpcAction(ID_CZ_CONTACTNPC, pick->accountId, 1, "world-npc-contact-queued");
+      return true;
+    }
+    if (actor->objectType != NPC_MOB_TYPE || actor->render.state == ST_DEAD) {
+      return false;
+    }
+    const auto packet = MakeKoeROAttackRequest(pick->accountId, KoeROPacketPadding());
+    if (GetRagConnection().SendTraditional(static_cast<int>(packet.size()), packet.data())) {
+      LogKoeROPhase("world-attack-queued", kKoeROAttackRequest, static_cast<int>(packet.size()));
+    } else {
+      LogKoeROPhase("world-attack-send-failed", kKoeROAttackRequest);
+      this->CloseMapSession();
+    }
     return true;
   }
 
@@ -363,10 +386,7 @@ private:
       LogKoeROPhase("world-move-local-route-unavailable");
       return;
     }
-    const auto padding = static_cast<unsigned>(std::rand()) |
-        (static_cast<std::uint64_t>(std::rand()) << 15) |
-        (static_cast<std::uint64_t>(std::rand()) << 30);
-    const auto packet = MakeKoeROMoveRequest(column, row, padding);
+    const auto packet = MakeKoeROMoveRequest(column, row, KoeROPacketPadding());
     if (GetRagConnection().SendTraditional(static_cast<int>(packet.size()), packet.data())) {
       LogKoeROPhase("world-move-queued", kKoeROMoveRequest, static_cast<int>(packet.size()));
       this->moveRequestTick = timeGetTime();
@@ -435,6 +455,10 @@ private:
         }
       } else if (frame.id == ID_ZC_NOTIFY_VANISH) {
         this->ReceiveActorDisappear(packet);
+      } else if (frame.id == ID_ZC_NOTIFY_ACT) {
+        if (this->ReceiveKoeROActorAction(packet)) {
+          LogKoeROPhase("world-player-action-received", frame.id, frame.length);
+        }
       } else if (frame.id == ID_ZC_SAY_DIALOG || frame.id == ID_ZC_WAIT_DIALOG || frame.id == ID_ZC_CLOSE_DIALOG) {
         this->ReceiveDialog(frame.id, bytes.first(frame.length));
       } else if (frame.id == ID_ZC_MENU_LIST && frame.length >= 9) {

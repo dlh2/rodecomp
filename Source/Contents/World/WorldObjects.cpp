@@ -975,6 +975,11 @@ bool CWorld::RemoveSkill(std::uint32_t aid) {
 // OFFSET: 0x00CDA2F0
 // FUNCTION: fn_21308
 CMsgEffect* CGameMode::SpawnDamageMsgEffect(const vector3d* position, std::uint32_t color, std::uint32_t accountId) {
+#ifdef KOERO_LEGACY
+  if (g_session.damageSpriteName.empty()) {
+    return nullptr;
+  }
+#endif
   struct {
     std::string sprite;
     std::string action;
@@ -997,6 +1002,24 @@ CMsgEffect* CGameMode::SpawnDamageMsgEffect(const vector3d* position, std::uint3
 // OFFSET: 0x00CDA580
 // FUNCTION: fn_21309
 CMsgEffect* CGameMode::SpawnMsgEffect(int effectId, const vector3d* position, std::uint32_t accountId, bool visible) {
+#ifdef KOERO_LEGACY
+  switch (effectId) {
+  case MAKETYPE_ANGELUS_EFFECT:
+  case MAKETYPE_CRUSIS_EFFECT:
+  case MAKETYPE_CRITICAL_EFFECT:
+  case MAKETYPE_LUCKY_EFFECT:
+  case MAKETYPE_GUARD_EFFECT:
+    if (g_session.damageSpriteName.empty()) {
+      return nullptr;
+    }
+    break;
+  case MAKETYPE_BLUE_EFFECT:
+    if (g_session.damageSkinAuxiliaryName.empty()) {
+      return nullptr;
+    }
+    break;
+  }
+#endif
   struct {
     std::string sprite;
     std::string action;

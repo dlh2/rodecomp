@@ -1012,6 +1012,7 @@ public:
 #ifdef KOERO_LEGACY
   bool ReceiveKoeROStandEntry(const unsigned char* data);
   bool ReceiveKoeROPlayerMove(const unsigned char* data);
+  bool ReceiveKoeROActorAction(const unsigned char* data);
 #endif
   void ReceiveNpcStandEntry(const unsigned char* data);
   void ReceiveActorMoveEntry(const unsigned char* data);

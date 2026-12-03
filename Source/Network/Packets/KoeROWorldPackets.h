@@ -36,6 +36,22 @@ inline std::array<unsigned char, 55> MakeKoeROTypedStandEntry(
 }
 
 inline constexpr std::uint16_t kKoeROMoveRequest = 0x00a7;
+inline constexpr std::uint16_t kKoeROAttackRequest = 0x0190;
+
+inline std::array<unsigned char, 18> MakeKoeROAttackRequest(std::uint32_t actor, std::uint64_t padding) {
+  std::array<unsigned char, 18> packet{};
+  std::memcpy(packet.data(), &kKoeROAttackRequest, sizeof(kKoeROAttackRequest));
+  std::memcpy(packet.data() + 7, &actor, sizeof(actor));
+  constexpr char hex[] = "0123456789abcdef";
+  for (auto field : {std::span(packet).subspan(2, 4), std::span(packet).subspan(11, 5)}) {
+    for (auto& byte : field) {
+      byte = hex[padding & 15];
+      padding >>= 4;
+    }
+  }
+  // The final byte is the single-attack action (0).
+  return packet;
+}
 
 inline std::array<unsigned char, 6> MakeKoeRONpcDialogResponse(std::uint16_t id, std::uint32_t actor) {
   std::array<unsigned char, 6> packet{};
